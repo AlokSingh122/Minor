@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Search Rides — RideShare</title>
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+.search-page { padding: 32px 0; }
+.search-section { margin-bottom: 28px; }
+.results-grid { display: grid; gap: 14px; }
+.filter-bar {
+  display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+  margin-bottom:16px; padding:14px 16px;
+  background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:var(--radius-md);
+}
+.sort-btn {
+  padding:5px 12px; border-radius:99px; font-size:0.8rem; font-weight:600;
+  border:1px solid var(--border-subtle); background:var(--bg-surface);
+  color:var(--text-muted); cursor:pointer; transition:all 0.2s;
+}
+.sort-btn.active { background:var(--amber-glow); border-color:var(--amber-500); color:var(--amber-400); }
+.seat-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:2px; }
+.seat-dot.filled { background:var(--amber-500); }
+.seat-dot.empty  { background:var(--bg-hover); border:1px solid var(--border-subtle); }
+/* Map styles - hidden by default */
+#route-map {
+  display: none;
+}
+.picker-map { height: 200px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); margin-top: 8px; display: none; background: var(--bg-surface); }
+.picker-map.active { display: block; }
+.map-picker-input-group { display: flex; gap: 8px; margin-bottom: 8px; }
+.location-near-btn { background: var(--amber-glow) !important; border-color: var(--amber-500) !important; color: var(--amber-400) !important; }
+/* Booking modal map - hidden */
+#booking-map {
+  display: none !important;
+}
+</style>
+</head>
+<body>
+<nav class="navbar" id="main-navbar"></nav>
+
+<div class="search-page">
+<div class="container">
+  <div class="page-header">
+    <h1 class="page-title">Find a Ride</h1>
+    <p class="page-subtitle">Search available rides in and around Indore</p>
+  </div>
+
+  <div class="search-hero search-section">
+    <div class="search-grid">
+      <div class="form-group" style="margin:0">
+        <label class="form-label">From</label>
+        <div class="map-picker-input-group">
+          <input type="text" id="s-origin" class="form-control" placeholder="e.g. Indore Railway Station" style="flex:1">
+          <button type="button" class="btn btn-outline btn-sm" id="search-origin-map-btn">📍 Map</button>
+          <button type="button" class="btn btn-outline btn-sm location-near-btn" id="use-current-location-btn">📍 Near Me</button>
+        </div>
+        <div id="search-origin-picker" class="picker-map"></div>
+        <input type="hidden" id="search-origin-lat">
+        <input type="hidden" id="search-origin-lng">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label class="form-label">To</label>
+        <div class="map-picker-input-group">
+          <input type="text" id="s-destination" class="form-control" placeholder="e.g. Airport" style="flex:1">
+          <button type="button" class="btn btn-outline btn-sm" id="search-dest-map-btn">📍 Map</button>
+        </div>
+        <div id="search-dest-picker" class="picker-map"></div>
+        <input type="hidden" id="search-dest-lat">
+        <input type="hidden" id="search-dest-lng">
+      </div>
+      <div class="form-group" style="margin:0"><label class="form-label">Date</label><input type="date" id="s-date" class="form-control"></div>
+      <div class="form-group" style="margin:0"><label class="form-label">Seats Needed</label><select id="s-seats" class="form-control"><option value="1">1 Seat</option><option value="2">2 Seats</option><option value="3">3 Seats</option><option value="4">4 Seats</option><option value="5">5 Seats</option><option value="6">6 Seats</option></select></div>
+    </div>
+    <div style="margin-top:14px;display:flex;gap:10px">
+      <button class="btn btn-primary" onclick="searchTrips()" id="search-btn">🔍 Search Rides</button>
+      <button class="btn btn-outline" onclick="clearSearch()">✕ Clear</button>
+    </div>
+  </div>
+
+  <!-- Route map - hidden -->
+  <div id="route-map"></div>
+
+  <div id="results-section" style="margin-top:20px">
+    <div class="filter-bar" id="filter-bar" style="display:none">
+      <span style="font-size:0.8rem;color:var(--text-muted);font-weight:600">Sort:</span>
+      <button class="sort-btn active" onclick="sortResults('departure')" id="sort-dep">🕐 Earliest</button>
+      <button class="sort-btn" onclick="sortResults('fare')" id="sort-fare">💰 Cheapest</button>
+      <button class="sort-btn" onclick="sortResults('seats')" id="sort-seats">💺 Most Seats</button>
+      <span style="margin-left:auto;font-size:0.8rem;color:var(--text-muted)" id="result-count"></span>
+    </div>
+    <div id="results-container">
+      <div class="empty-state" style="padding:60px 20px"><div class="empty-icon">🔍</div><div class="empty-title">Search for rides</div><div class="empty-text">Enter origin, destination and date above</div></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="modal-overlay" id="book-modal">
+  <div class="modal" style="max-width:540px">
+    <div class="modal-header"><h3 class="modal-title">🎫 Book This Ride</h3><button class="modal-close" onclick="closeModal('book-modal')">✕</button></div>
+    <div class="modal-body">
+      <div id="trip-summary" style="background:var(--bg-surface);border-radius:var(--radius-md);padding:16px;margin-bottom:20px"></div>
+      <!-- Booking map - hidden -->
+      <div id="booking-map" style="display:none"></div>
+      <form id="book-form" novalidate>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Seats to Book <span class="required">*</span></label><select name="seats_booked" class="form-control" id="book-seats" onchange="updateFare()"><option value="1">1 Seat</option></select></div>
+          <div class="form-group"><label class="form-label">Total Fare</label><div style="background:var(--amber-glow);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;font-family:var(--font-display);font-size:1.3rem;font-weight:800;color:var(--amber-400)" id="total-fare-display">₹0</div></div>
+        </div>
+        <div class="form-group"><label class="form-label">Pickup Point (optional)</label><input type="text" name="pickup_point" class="form-control" placeholder="Specific pickup location"></div>
+        <div class="form-group"><label class="form-label">Drop Point (optional)</label><input type="text" name="drop_point" class="form-control" placeholder="Specific drop location"></div>
+        <div class="form-group"><label class="form-label">Special Requests (optional)</label><textarea name="special_requests" class="form-control" rows="2" placeholder="Any special requirements..."></textarea></div>
+      </form>
+      <div style="background:var(--bg-surface);border-radius:var(--radius-sm);padding:10px 14px;font-size:0.8rem;color:var(--text-muted)">💡 You can pay via UPI, Card, Digital Wallet, or Cash after booking is confirmed.</div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('book-modal')">Cancel</button><button class="btn btn-primary" id="confirm-book-btn" onclick="confirmBooking()">✅ Confirm Booking</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="postbook-modal">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><h3 class="modal-title">🎉 Booking Confirmed!</h3><button class="modal-close" onclick="closeModal('postbook-modal')">✕</button></div>
+    <div class="modal-body" style="text-align:center">
+      <div style="font-size:3rem;margin-bottom:12px">✅</div>
+      <h3 style="color:var(--green);margin-bottom:8px">Seat Reserved!</h3>
+      <div id="postbook-summary" style="background:var(--bg-surface);border-radius:var(--radius-md);padding:14px;margin:16px 0;text-align:left;font-size:0.875rem"></div>
+      <p style="color:var(--text-muted);font-size:0.875rem;margin-bottom:20px">Pay now to secure your booking, or pay cash to the driver.</p>
+      <div style="display:grid;gap:10px">
+        <button class="btn btn-primary" style="justify-content:center" onclick="payNow()">💳 Pay Now (UPI / Card / Wallet)</button>
+        <button class="btn btn-outline" style="justify-content:center" onclick="payCash()">💵 Pay Cash to Driver</button>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('postbook-modal');searchTrips()">Do it later (from Dashboard)</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/js/app.js"></script>
+<script src="/js/payment.js"></script>
+<script src="/js/map-picker.js"></script>
+<script>
+buildNavbar('search');
+
+let currentTrips = [];
+let selectedTrip  = null;
+let lastBookingId = null;
+
+const params = new URLSearchParams(window.location.search);
+if (params.get('origin'))      document.getElementById('s-origin').value      = params.get('origin');
+if (params.get('destination')) document.getElementById('s-destination').value = params.get('destination');
+if (params.get('date'))        document.getElementById('s-date').value         = params.get('date');
+if (!document.getElementById('s-date').value)
+  document.getElementById('s-date').valueAsDate = new Date();
+
+if (params.get('origin') || params.get('destination')) searchTrips();
+
+// Initialize map pickers for search
+if (typeof setupLocationPicker !== 'undefined') {
+  setupLocationPicker('s-origin', 'search-origin-picker', 'search-origin-map-btn', (address, lat, lng) => {
+    document.getElementById('search-origin-lat').value = lat;
+    document.getElementById('search-origin-lng').value = lng;
+  });
+  
+  setupLocationPicker('s-destination', 'search-dest-picker', 'search-dest-map-btn', (address, lat, lng) => {
+    document.getElementById('search-dest-lat').value = lat;
+    document.getElementById('search-dest-lng').value = lng;
+  });
+}
+
+// Use current location for origin
+document.getElementById('use-current-location-btn')?.addEventListener('click', async () => {
+  getCurrentLocation(async (location, error) => {
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    if (location) {
+      const address = await reverseGeocode(location.lat, location.lng);
+      document.getElementById('s-origin').value = address;
+      document.getElementById('search-origin-lat').value = location.lat;
+      document.getElementById('search-origin-lng').value = location.lng;
+      toast.success('Location detected! Searching for nearby rides...');
+      searchTrips();
+    }
+  });
+});
+
+// Add nearby rides filter button
+const filterBar = document.getElementById('filter-bar');
+if (filterBar) {
+  const nearbyBtn = document.createElement('button');
+  nearbyBtn.className = 'sort-btn';
+  nearbyBtn.innerHTML = '📍 Nearby First';
+  nearbyBtn.onclick = async () => {
+    try {
+      const nearbyTrips = await getNearbyRides(15);
+      if (nearbyTrips && nearbyTrips.length) {
+        currentTrips = nearbyTrips;
+        renderResults(currentTrips);
+        document.getElementById('filter-bar').style.display = 'flex';
+        document.getElementById('result-count').textContent = `${currentTrips.length} ride${currentTrips.length !== 1 ? 's' : ''} found near you`;
+        toast.success(`Found ${currentTrips.length} rides near your location!`);
+      } else {
+        toast.info('No rides found near your location. Try expanding your search.');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Could not find nearby rides');
+    }
+  };
+  filterBar.insertBefore(nearbyBtn, filterBar.firstChild.nextSibling);
+}
+
+// Helper function for nearby rides
+async function getNearbyRides(radiusKm = 15) {
+  return new Promise((resolve, reject) => {
+    getCurrentLocation(async (location, error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      if (location) {
+        try {
+          const res = await api.get(`/trips/nearby?lat=${location.lat}&lng=${location.lng}&radius=${radiusKm}`);
+          resolve(res.data || []);
+        } catch (err) {
+          reject(err);
+        }
+      } else {
+        reject('Could not get location');
+      }
+    });
+  });
+}
+
+async function searchTrips() {
+  const btn = document.getElementById('search-btn');
+  setLoading(btn, true);
+
+  const origin      = document.getElementById('s-origin').value.trim();
+  const destination = document.getElementById('s-destination').value.trim();
+  const date        = document.getElementById('s-date').value;
+  const seats       = document.getElementById('s-seats').value;
+
+  console.log('[SEARCH] Searching with params:', { origin, destination, date, seats });
+
+  const qp = new URLSearchParams();
+  if (origin)      qp.set('origin', origin);
+  if (destination) qp.set('destination', destination);
+  if (date)        qp.set('date', date);
+  qp.set('seats', seats);
+
+  const url = `/api/trips/search?${qp.toString()}`;
+
+  try {
+    const token = localStorage.getItem('vs_token');
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    
+    const response = await fetch(url, { headers });
+    const res = await response.json();
+    
+    console.log('[SEARCH] Response:', res);
+    
+    if (res.success) {
+      currentTrips = res.data || [];
+      console.log('[SEARCH] Found trips count:', currentTrips.length);
+      if (currentTrips.length > 0) {
+        console.log('[SEARCH] First trip:', currentTrips[0]);
+      }
+      renderResults(currentTrips);
+      document.getElementById('filter-bar').style.display = currentTrips.length ? 'flex' : 'none';
+      document.getElementById('result-count').textContent = `${currentTrips.length} ride${currentTrips.length !== 1 ? 's' : ''} found`;
+      // Removed showSearchMap call - no map display
+    } else {
+      toast.error(res.message || 'Search failed');
+    }
+  } catch (err) {
+    console.error('[SEARCH] Error:', err);
+    toast.error('Search failed. Please try again.');
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+function clearSearch() {
+  document.getElementById('s-origin').value = '';
+  document.getElementById('s-destination').value = '';
+  document.getElementById('s-date').valueAsDate = new Date();
+  document.getElementById('s-seats').value = '1';
+  document.getElementById('search-origin-lat').value = '';
+  document.getElementById('search-origin-lng').value = '';
+  document.getElementById('search-dest-lat').value = '';
+  document.getElementById('search-dest-lng').value = '';
+  document.getElementById('results-container').innerHTML = `<div class="empty-state" style="padding:60px 20px"><div class="empty-icon">🔍</div><div class="empty-title">Search for rides</div><div class="empty-text">Enter origin, destination and date to find available rides</div></div>`;
+  document.getElementById('filter-bar').style.display = 'none';
+  // No map to hide
+  currentTrips = [];
+}
+
+function sortResults(by) {
+  document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('sort-' + by)?.classList.add('active');
+  if (by === 'fare')  currentTrips.sort((a,b) => a.fare_per_seat - b.fare_per_seat);
+  else if (by === 'seats') currentTrips.sort((a,b) => b.seats_available - a.seats_available);
+  else currentTrips.sort((a,b) => new Date(a.departure_datetime) - new Date(b.departure_datetime));
+  renderResults(currentTrips);
+}
+
+function renderResults(trips) {
+  const container = document.getElementById('results-container');
+  if (!trips.length) {
+    container.innerHTML = `<div class="empty-state" style="padding:60px 20px"><div class="empty-icon">😔</div><div class="empty-title">No rides found</div><div class="empty-text">Try changing your search or check back later</div></div>`;
+    return;
+  }
+  container.innerHTML = '<div class="results-grid">' + trips.map(t => `
+    <div class="trip-card" onclick="openBookModal(${t.trip_id})">
+      <div class="trip-route">
+        <div><div class="trip-city">📍 ${escapeHtml(t.origin)}</div></div>
+        <div class="trip-arrow" style="flex:1;text-align:center;color:var(--amber-500)">─────→</div>
+        <div><div class="trip-city">🏁 ${escapeHtml(t.destination)}</div></div>
+      </div>
+      <div class="trip-meta">
+        <div class="trip-meta-item">📅 ${formatDateTime(t.departure_datetime)}</div>
+        <div class="trip-meta-item">🚗 ${t.vehicle_type} · ${t.brand} ${t.model}</div>
+        <div class="trip-meta-item">👤 ${t.owner_name}${t.owner_rating > 0 ? ' ⭐'+t.owner_rating : ''}</div>
+        ${t.ac_available ? '<div class="trip-meta-item">❄️ AC</div>' : ''}
+        ${t.fuel_type === 'Electric' ? '<div class="trip-meta-item">⚡ EV</div>' : ''}
+        ${t.distance_km ? `<div class="trip-meta-item">📏 ${t.distance_km} km</div>` : ''}
+        ${t.description ? `<div class="trip-meta-item" style="color:var(--text-muted);font-style:italic">"${escapeHtml(t.description)}"</div>` : ''}
+      </div>
+      <div class="trip-footer">
+        <div>
+          <div class="trip-fare">${formatCurrency(t.fare_per_seat)}<span>/seat</span></div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px">${t.seats_available} seat${t.seats_available !== 1 ? 's' : ''} left</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div style="display:flex;gap:2px">${renderSeats(t.seats_available, t.seats_total || 4)}</div>
+          <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();openBookModal(${t.trip_id})">Book Now</button>
+        </div>
+      </div>
+    </div>
+  `).join('') + '</div>';
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/[&<>]/g, function(m) {
+    if (m === '&') return '&amp;';
+    if (m === '<') return '&lt;';
+    if (m === '>') return '&gt;';
+    return m;
+  });
+}
+
+function renderSeats(available, total) {
+  let html = '';
+  const max = Math.min(total, 6);
+  const taken = total - available;
+  for (let i = 0; i < max; i++) html += `<span class="seat-dot ${i < taken ? 'filled' : 'empty'}"></span>`;
+  return html;
+}
+
+async function geocode(place) {
+  if (!place) return null;
+  const q = encodeURIComponent(place + ', Madhya Pradesh, India');
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1`, {
+      headers: { 'Accept-Language': 'en', 'User-Agent': 'RideShare-CDGI/1.0' }
+    });
+    const data = await r.json();
+    if (data.length) return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+  } catch (err) {
+    console.error('Geocode error:', err);
+  }
+  return null;
+}
+
+// Removed showSearchMap function - not needed
+
+async function openBookModal(tripId) {
+  if (!auth.isLoggedIn()) { 
+    window.location.href = `/login.html?redirect=${encodeURIComponent(window.location.href)}`; 
+    return; 
+  }
+  const user = auth.getUser();
+  if (user.role === 'admin') { 
+    toast.info('Admins cannot book rides.'); 
+    return; 
+  }
+  
+  const trip = currentTrips.find(t => t.trip_id == tripId);
+  if (!trip) return;
+  
+  selectedTrip = trip;
+  document.getElementById('trip-summary').innerHTML = `
+    <div style="display:flex;justify-content:space-between;margin-bottom:10px">
+      <div>
+        <div style="font-weight:700">📍 ${escapeHtml(trip.origin)}</div>
+        <div style="font-size:1.1rem;color:var(--amber-500);margin:4px 0">↓</div>
+        <div style="font-weight:700">🏁 ${escapeHtml(trip.destination)}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-family:var(--font-display);font-size:1.3rem;font-weight:800;color:var(--amber-400)">${formatCurrency(trip.fare_per_seat)}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted)">per seat</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:0.8rem;color:var(--text-secondary);border-top:1px solid var(--border-subtle);padding-top:10px">
+      <span>📅 ${formatDateTime(trip.departure_datetime)}</span>
+      <span>🚗 ${trip.vehicle_type} · ${trip.brand} ${trip.model}</span>
+      <span>👤 ${trip.owner_name}</span>
+      <span>💺 ${trip.seats_available} seats left</span>
+    </div>
+  `;
+  
+  const sel = document.getElementById('book-seats');
+  sel.innerHTML = '';
+  for (let i = 1; i <= Math.min(trip.seats_available, 6); i++) {
+    sel.innerHTML += `<option value="${i}">${i} Seat${i > 1 ? 's' : ''}</option>`;
+  }
+  updateFare();
+  openModal('book-modal');
+  // Removed showBookingMap call - no map in booking modal
+}
+
+function updateFare() { 
+  if (!selectedTrip) return; 
+  const seats = parseInt(document.getElementById('book-seats').value) || 1; 
+  document.getElementById('total-fare-display').textContent = formatCurrency(selectedTrip.fare_per_seat * seats); 
+}
+
+async function confirmBooking() {
+  if (!selectedTrip) return;
+  const form = document.getElementById('book-form');
+  const btn  = document.getElementById('confirm-book-btn');
+  setLoading(btn, true);
+  try {
+    const res = await api.post('/bookings', { 
+      trip_id: selectedTrip.trip_id, 
+      seats_booked: parseInt(document.getElementById('book-seats').value), 
+      pickup_point: form.pickup_point.value.trim() || null, 
+      drop_point: form.drop_point.value.trim() || null, 
+      special_requests: form.special_requests.value.trim() || null 
+    });
+    lastBookingId = res.data.booking_id;
+    closeModal('book-modal');
+    const seats = parseInt(document.getElementById('book-seats').value);
+    document.getElementById('postbook-summary').innerHTML = `
+      <div style="display:grid;gap:6px">
+        <div><strong>Booking #${lastBookingId}</strong></div>
+        <div>📍 ${escapeHtml(selectedTrip.origin)} → 🏁 ${escapeHtml(selectedTrip.destination)}</div>
+        <div>📅 ${formatDateTime(selectedTrip.departure_datetime)}</div>
+        <div>💺 ${seats} seat${seats > 1 ? 's' : ''}</div>
+        <div style="color:var(--amber-400);font-weight:800;font-size:1.1rem;margin-top:4px">Total: ${formatCurrency(selectedTrip.fare_per_seat * seats)}</div>
+      </div>
+    `;
+    openModal('postbook-modal');
+    setTimeout(searchTrips, 800);
+    setLoading(btn, false);
+  } catch (err) { 
+    toast.error(err.message || 'Booking request failed. Please try again.'); 
+    setLoading(btn, false); 
+  }
+}
+
+function payNow() { 
+  closeModal('postbook-modal'); 
+  initiatePayment(lastBookingId, 
+    () => { toast.success('Payment done! ✅ Check your email.'); }, 
+    (err) => { if (err !== 'cancelled') toast.error('Payment issue. You can pay from Dashboard later.'); }
+  ); 
+}
+
+async function payCash() { 
+  try { 
+    await api.post(`/payments/cash/${lastBookingId}`, {}); 
+    closeModal('postbook-modal'); 
+    toast.success('Cash payment noted. Pay the driver at pickup. ✅'); 
+  } catch (err) { 
+    toast.error(err.message || 'Failed to record cash payment.'); 
+  } 
+}
+
+// Event listeners
+document.getElementById('s-origin').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('s-destination').focus(); });
+document.getElementById('s-destination').addEventListener('keydown', e => { if (e.key === 'Enter') searchTrips(); });
+
+// Auto-search when date changes
+document.getElementById('s-date').addEventListener('change', () => {
+  if (document.getElementById('s-origin').value.trim() || document.getElementById('s-destination').value.trim()) {
+    searchTrips();
+  }
+});
+
+// Auto-search when seats change
+document.getElementById('s-seats').addEventListener('change', () => {
+  if (document.getElementById('s-origin').value.trim() || document.getElementById('s-destination').value.trim()) {
+    searchTrips();
+  }
+});
+</script>
+</body>
+</html>

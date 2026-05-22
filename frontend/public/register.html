@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Register — RideShare</title>
+<link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-bg-pattern"></div>
+  <div class="auth-card fade-up" style="max-width:500px">
+    <div class="auth-logo">
+      <div class="auth-logo-icon">🚗</div>
+      <h1 class="auth-title">Create Account</h1>
+      <p class="auth-subtitle">Join Indore's smart ride sharing community</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:24px" id="role-selector">
+      <label class="role-opt" id="role-rider" onclick="selectRole('rider')" style="cursor:pointer;background:var(--amber-glow);border:2px solid var(--amber-500);border-radius:var(--radius-md);padding:14px;text-align:center;transition:all 0.2s">
+        <div style="font-size:1.5rem;margin-bottom:6px">🧑</div>
+        <div style="font-weight:700;font-size:0.875rem">Rider</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:3px">Book rides</div>
+      </label>
+      <label class="role-opt" id="role-owner" onclick="selectRole('vehicle_owner')" style="cursor:pointer;background:var(--bg-surface);border:2px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px;text-align:center;transition:all 0.2s">
+        <div style="font-size:1.5rem;margin-bottom:6px">🚗</div>
+        <div style="font-weight:700;font-size:0.875rem">Vehicle Owner</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:3px">Offer rides</div>
+      </label>
+    </div>
+    <input type="hidden" id="selected-role" value="rider">
+
+    <form id="register-form" novalidate>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Full Name <span class="required">*</span></label>
+          <input type="text" name="name" class="form-control" placeholder="e.g. Aayush Patidar" autocomplete="name">
+          <div class="form-error"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mobile Number <span class="required">*</span></label>
+          <input type="tel" name="phone_no" class="form-control" placeholder="10-digit mobile" maxlength="10" autocomplete="tel">
+          <div class="form-error"></div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email Address <span class="required">*</span></label>
+        <input type="email" name="email" class="form-control" placeholder="you@example.com" autocomplete="email">
+        <div class="form-error"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password <span class="required">*</span></label>
+        <div style="position:relative">
+          <input type="password" name="password" class="form-control" placeholder="Min 8 chars" id="pwd-input" style="padding-right:44px" autocomplete="new-password">
+          <button type="button" class="btn btn-ghost btn-icon" onclick="togglePwd(this)" style="position:absolute;right:6px;top:50%;transform:translateY(-50%)">👁</button>
+        </div>
+        <div class="pwd-strength">
+          <div class="pwd-bar"><div class="pwd-fill" id="pwd-fill" style="width:0"></div></div>
+          <div class="pwd-text" id="pwd-text" style="color:var(--text-muted)"></div>
+        </div>
+        <div class="form-error"></div>
+        <div class="form-hint">Must include uppercase, lowercase, number & special character (@$!%*?&#)</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Confirm Password <span class="required">*</span></label>
+        <input type="password" name="confirm_password" class="form-control" placeholder="Re-enter password" autocomplete="new-password">
+        <div class="form-error"></div>
+      </div>
+
+      <div id="reg-error" style="background:var(--red-bg);border:1px solid rgba(239,68,68,0.3);border-radius:var(--radius-sm);padding:10px 14px;font-size:0.875rem;color:var(--red);display:none;margin-bottom:16px"></div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center" id="reg-btn">
+        Create Account
+      </button>
+    </form>
+
+    <p style="text-align:center;font-size:0.875rem;color:var(--text-muted);margin-top:20px">
+      Already have an account? <a href="/login.html">Sign in</a>
+    </p>
+  </div>
+</div>
+<div class="toast-container"></div>
+<script src="/js/app.js"></script>
+<script>
+auth.redirectIfLoggedIn();
+
+const urlRole = new URLSearchParams(window.location.search).get('role');
+if (urlRole === 'vehicle_owner') selectRole('vehicle_owner');
+
+function selectRole(role) {
+  document.getElementById('selected-role').value = role;
+  const riderEl = document.getElementById('role-rider');
+  const ownerEl = document.getElementById('role-owner');
+  if (role === 'rider') {
+    riderEl.style.cssText = 'cursor:pointer;background:var(--amber-glow);border:2px solid var(--amber-500);border-radius:var(--radius-md);padding:14px;text-align:center;transition:all 0.2s';
+    ownerEl.style.cssText = 'cursor:pointer;background:var(--bg-surface);border:2px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px;text-align:center;transition:all 0.2s';
+  } else {
+    ownerEl.style.cssText = 'cursor:pointer;background:var(--amber-glow);border:2px solid var(--amber-500);border-radius:var(--radius-md);padding:14px;text-align:center;transition:all 0.2s';
+    riderEl.style.cssText = 'cursor:pointer;background:var(--bg-surface);border:2px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px;text-align:center;transition:all 0.2s';
+  }
+}
+
+function togglePwd(btn) {
+  const input = btn.previousElementSibling;
+  input.type = input.type === 'password' ? 'text' : 'password';
+  btn.textContent = input.type === 'password' ? '👁' : '🙈';
+}
+
+document.getElementById('pwd-input').addEventListener('input', function() {
+  updatePwdStrength(this, document.getElementById('pwd-fill'), document.getElementById('pwd-text'));
+});
+
+document.getElementById('register-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const errDiv = document.getElementById('reg-error');
+  errDiv.style.display = 'none';
+  validate.clearErrors(form);
+
+  const name = form.name.value.trim();
+  const phone = form.phone_no.value.trim();
+  const email = form.email.value.trim();
+  const pwd = form.password.value;
+  const cpwd = form.confirm_password.value;
+  const role = document.getElementById('selected-role').value;
+
+  let valid = true;
+  if (!validate.field(form.name, v => /^[a-zA-Z\s]{2,100}$/.test(v.trim()), 'Name must be 2-100 letters only')) valid = false;
+  if (!validate.field(form.phone_no, v => /^[6-9]\d{9}$/.test(v.trim()), 'Enter valid 10-digit Indian mobile (starts with 6-9)')) valid = false;
+  if (!validate.field(form.email, v => validate.email(v.trim()), 'Enter a valid email address')) valid = false;
+  if (!validate.field(form.password, v => validate.password(v), 'Password needs uppercase, lowercase, number & special char (@$!%*?&#), min 8 chars')) valid = false;
+  if (!validate.field(form.confirm_password, v => v === pwd, 'Passwords do not match')) valid = false;
+  if (!valid) return;
+
+  const btn = document.getElementById('reg-btn');
+  setLoading(btn, true);
+
+  try {
+    const res = await api.post('/auth/register', { name, phone_no: phone, email, password: pwd, role }, false);
+    
+    // Store registration data for OTP verification
+    sessionStorage.setItem('pending_registration', JSON.stringify({
+      email: email,
+      name: name,
+      user_id: res.data.user_id
+    }));
+    
+    toast.success(res.message || 'Registration successful! Please verify your email.');
+    
+    // Redirect to OTP verification page
+    setTimeout(() => {
+      window.location.href = `/verify-otp.html?email=${encodeURIComponent(email)}`;
+    }, 1000);
+    
+  } catch (err) {
+    if (err.errors) validate.showServerErrors(form, err.errors);
+    else { errDiv.textContent = err.message || 'Registration failed.'; errDiv.style.display = 'block'; }
+    setLoading(btn, false);
+  }
+});
+</script>
+</body>
+</html>

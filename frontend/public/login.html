@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Login — RideShare</title>
+<link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-bg-pattern"></div>
+  <div class="auth-card fade-up">
+    <div class="auth-logo">
+      <div class="auth-logo-icon">🚗</div>
+      <h1 class="auth-title">Welcome back</h1>
+      <p class="auth-subtitle">Sign in to your RideShare account</p>
+    </div>
+
+    <form id="login-form" novalidate>
+      <div class="form-group">
+        <label class="form-label">Email Address <span class="required">*</span></label>
+        <input type="email" name="email" class="form-control" placeholder="you@example.com" autocomplete="email">
+        <div class="form-error">Please enter a valid email address</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" style="display:flex;justify-content:space-between">
+          <span>Password <span class="required">*</span></span>
+          <a href="/forgot-password.html" style="font-size:0.8rem">Forgot password?</a>
+        </label>
+        <div style="position:relative">
+          <input type="password" name="password" class="form-control" placeholder="••••••••" autocomplete="current-password" style="padding-right:44px">
+          <button type="button" class="btn btn-ghost btn-icon" onclick="togglePwd(this)" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:1rem">👁</button>
+        </div>
+        <div class="form-error">Password is required</div>
+      </div>
+
+      <div id="login-error" style="background:var(--red-bg);border:1px solid rgba(239,68,68,0.3);border-radius:var(--radius-sm);padding:10px 14px;font-size:0.875rem;color:var(--red);display:none;margin-bottom:16px"></div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center" id="login-btn">
+        Sign In
+      </button>
+    </form>
+
+    <div class="auth-divider">or</div>
+    <p style="text-align:center;font-size:0.875rem;color:var(--text-muted)">
+      Don't have an account? <a href="/register.html">Create one free</a>
+    </p>
+
+    <div style="margin-top:24px;padding:14px;background:var(--bg-surface);border-radius:var(--radius-sm);border:1px solid var(--border-subtle)">
+      <div style="font-size:0.72rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px">Demo Credentials</div>
+      <div style="font-size:0.8rem;color:var(--text-secondary)">
+        <div style="cursor:pointer;padding:3px 0" onclick="fillDemo('admin@vehiclesharing.com','Admin@123#Secure')">
+          🔐 Admin: <code style="color:var(--amber-400)">admin@vehiclesharing.com</code> / <code style="color:var(--amber-400)">Admin@123#Secure</code>
+        </div>
+        <div style="font-size:0.72rem;color:var(--text-muted);margin-top:4px">(Click to autofill)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<script src="/js/app.js"></script>
+<script>
+auth.redirectIfLoggedIn();
+
+function togglePwd(btn) {
+  const input = btn.previousElementSibling;
+  input.type = input.type === 'password' ? 'text' : 'password';
+  btn.textContent = input.type === 'password' ? '👁' : '🙈';
+}
+
+function fillDemo(email, pwd) {
+  document.querySelector('[name="email"]').value = email;
+  document.querySelector('[name="password"]').value = pwd;
+}
+
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const errDiv = document.getElementById('login-error');
+  errDiv.style.display = 'none';
+  validate.clearErrors(form);
+
+  const email = form.email.value.trim();
+  const password = form.password.value;
+
+  let valid = true;
+  if (!validate.field(form.email, v => validate.email(v), 'Please enter a valid email address')) valid = false;
+  if (!validate.field(form.password, v => v.length > 0, 'Password is required')) valid = false;
+  if (!valid) return;
+
+  const btn = document.getElementById('login-btn');
+  setLoading(btn, true);
+
+  try {
+    const res = await api.post('/auth/login', { email, password }, false);
+    auth.login(res.data.token, res.data.user);
+    toast.success('Welcome back, ' + res.data.user.name + '!');
+
+    const redirect = new URLSearchParams(window.location.search).get('redirect');
+    setTimeout(() => {
+      if (redirect) window.location.href = redirect;
+      else if (res.data.user.role === 'admin') window.location.href = '/admin.html';
+      else window.location.href = '/dashboard.html';
+    }, 500);
+  } catch (err) {
+    console.error('Login error:', err);
+    
+    // Check if verification is required
+    if (err.requires_verification && err.email) {
+      errDiv.innerHTML = `❌ ${err.message} <a href="/verify-otp.html?email=${encodeURIComponent(err.email)}" style="color:var(--amber-400);text-decoration:underline;">Verify Now</a>`;
+    } else {
+      errDiv.textContent = err.message || 'Invalid credentials. Please try again.';
+    }
+    errDiv.style.display = 'block';
+    setLoading(btn, false);
+  }
+});
+</script>
+</body>
+</html>

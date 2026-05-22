@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Profile — RideShare</title>
+<link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+<nav class="navbar" id="main-navbar"></nav>
+<div style="max-width:800px;margin:40px auto;padding:0 20px">
+  <div class="page-header">
+    <h1 class="page-title">My Profile</h1>
+    <p class="page-subtitle">Manage your account information</p>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+    <div class="card">
+      <h4 style="margin-bottom:20px;font-size:1rem;font-weight:700">Personal Information</h4>
+      <form id="profile-form" novalidate>
+        <div class="form-group"><label class="form-label">Full Name <span class="required">*</span></label><input type="text" name="name" class="form-control" id="prof-name"><div class="form-error"></div></div>
+        <div class="form-group"><label class="form-label">Email Address</label><input type="email" class="form-control" id="prof-email" disabled style="opacity:0.6"><div class="form-hint">Email cannot be changed</div></div>
+        <div class="form-group"><label class="form-label">Mobile Number <span class="required">*</span></label><input type="tel" name="phone_no" class="form-control" id="prof-phone" maxlength="10"><div class="form-error"></div></div>
+        <div class="form-group"><label class="form-label">Role</label><input type="text" class="form-control" id="prof-role" disabled style="opacity:0.6;text-transform:capitalize"></div>
+        <button type="submit" class="btn btn-primary" id="save-btn">Save Changes</button>
+        <a href="/dashboard.html" class="btn btn-outline" style="margin-left:10px">← Dashboard</a>
+      </form>
+    </div>
+    <div class="card">
+      <h4 style="margin-bottom:20px;font-size:1rem;font-weight:700">Change Password</h4>
+      <form id="pwd-form" novalidate>
+        <div class="form-group"><label class="form-label">Current Password <span class="required">*</span></label><input type="password" name="current_password" class="form-control" placeholder="Current password"><div class="form-error"></div></div>
+        <div class="form-group"><label class="form-label">New Password <span class="required">*</span></label><input type="password" name="new_password" class="form-control" placeholder="New password" id="new-pwd"><div class="pwd-strength" style="margin-top:6px"><div class="pwd-bar"><div class="pwd-fill" id="pwd-fill" style="width:0"></div></div><div class="pwd-text" id="pwd-text"></div></div><div class="form-error"></div></div>
+        <div class="form-group"><label class="form-label">Confirm Password <span class="required">*</span></label><input type="password" name="confirm_pwd" class="form-control" placeholder="Confirm new password"><div class="form-error"></div></div>
+        <button type="submit" class="btn btn-primary" id="pwd-btn">Update Password</button>
+      </form>
+    </div>
+  </div>
+</div>
+<div class="toast-container"></div>
+<script src="/js/app.js"></script>
+<script>
+if (!auth.requireAuth()) throw '';
+buildNavbar('');
+
+(async () => {
+  try {
+    const res = await api.get('/auth/me');
+    const u = res.data;
+    document.getElementById('prof-name').value = u.name;
+    document.getElementById('prof-email').value = u.email;
+    document.getElementById('prof-phone').value = u.phone_no;
+    document.getElementById('prof-role').value = u.role.replace('_', ' ');
+  } catch {}
+})();
+
+document.getElementById('new-pwd').addEventListener('input', function() {
+  updatePwdStrength(this, document.getElementById('pwd-fill'), document.getElementById('pwd-text'));
+});
+
+document.getElementById('profile-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  validate.clearErrors(form);
+  let valid = true;
+  if (!validate.field(form.name, v => /^[a-zA-Z\s]{2,100}$/.test(v.trim()), 'Name must be 2-100 letters')) valid = false;
+  if (!validate.field(form.phone_no, v => /^[6-9]\d{9}$/.test(v.trim()), 'Valid 10-digit mobile number required')) valid = false;
+  if (!valid) return;
+  const btn = document.getElementById('save-btn');
+  setLoading(btn, true);
+  try {
+    await api.put('/auth/profile', { name: form.name.value.trim(), phone_no: form.phone_no.value.trim() });
+    const u = auth.getUser(); u.name = form.name.value.trim(); localStorage.setItem('vs_user', JSON.stringify(u));
+    toast.success('Profile updated successfully!');
+    setLoading(btn, false);
+  } catch (err) { toast.error(err.message || 'Failed.'); setLoading(btn, false); }
+});
+
+document.getElementById('pwd-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  validate.clearErrors(form);
+  let valid = true;
+  if (!validate.field(form.current_password, v => v.length > 0, 'Required')) valid = false;
+  if (!validate.field(form.new_password, v => validate.password(v), '8+ chars with uppercase, lowercase, number & @$!%*?&#')) valid = false;
+  if (!validate.field(form.confirm_pwd, v => v === form.new_password.value, 'Passwords do not match')) valid = false;
+  if (!valid) return;
+  const btn = document.getElementById('pwd-btn');
+  setLoading(btn, true);
+  try {
+    await api.post('/auth/change-password', { current_password: form.current_password.value, new_password: form.new_password.value });
+    form.reset(); toast.success('Password changed!'); setLoading(btn, false);
+  } catch (err) { toast.error(err.message || 'Failed.'); setLoading(btn, false); }
+});
+</script>
+</body>
+</html>

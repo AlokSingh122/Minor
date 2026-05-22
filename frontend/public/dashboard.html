@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — RideShare</title>
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+.leaflet-tile-dark {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) saturate(0.8);
+}
+#trip-detail-map { height:220px; border-radius:var(--radius-md); border:1px solid var(--border-subtle); margin-bottom:16px; }
+.picker-map { height: 250px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); margin-top: 8px; display: none; background: var(--bg-surface); }
+.picker-map.active { display: block; }
+.map-picker-input-group { display: flex; gap: 8px; margin-bottom: 8px; }
+.coords-hint { font-size: 0.7rem; color: var(--text-muted); margin-top: 4px; }
+.tracking-controls {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 1000;
+  background: var(--bg-card);
+  border: 1px solid var(--amber-500);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  box-shadow: var(--shadow-xl);
+  animation: slideUp 0.3s ease;
+  display: none;
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+</style>
+</head>
+<body>
+<nav class="navbar" id="main-navbar"></nav>
+<div class="page-wrapper">
+
+<aside class="sidebar">
+  <div class="sidebar-section">
+    <div class="sidebar-label">Overview</div>
+    <div class="sidebar-item active" onclick="showSection('overview')" id="nav-overview"><span class="icon">📊</span> Overview</div>
+    <div class="sidebar-item" onclick="showSection('bookings')" id="nav-bookings"><span class="icon">🎫</span> My Bookings</div>
+  </div>
+  <div class="sidebar-section" id="owner-nav" style="display:none">
+    <div class="sidebar-label">Vehicle Owner</div>
+    <div class="sidebar-item" onclick="showSection('vehicles')" id="nav-vehicles"><span class="icon">🚗</span> My Vehicles</div>
+    <div class="sidebar-item" onclick="showSection('trips')" id="nav-trips"><span class="icon">🗺️</span> My Trips</div>
+    <div class="sidebar-item" onclick="showSection('owner-bookings')" id="nav-owner-bookings">
+      <span class="icon">📝</span> Booking Requests
+      <span class="sidebar-badge" id="pending-badge" style="display:none">0</span>
+    </div>
+  </div>
+  <div class="sidebar-section">
+    <div class="sidebar-label">Account</div>
+    <div class="sidebar-item" onclick="showSection('complaints')" id="nav-complaints"><span class="icon">📋</span> Complaints</div>
+    <div class="sidebar-item" onclick="showSection('profile')" id="nav-profile"><span class="icon">👤</span> Profile</div>
+    <div class="sidebar-item" onclick="auth.logout()"><span class="icon">🚪</span> Logout</div>
+  </div>
+</aside>
+
+<main class="main-content">
+
+  <section id="sec-overview">
+    <div class="page-header">
+      <h1 class="page-title" id="welcome-name">Dashboard</h1>
+      <p class="page-subtitle" id="welcome-sub">Welcome back!</p>
+    </div>
+    <div class="stats-grid" id="user-stats"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px">
+      <div class="card">
+        <div class="card-header"><h4 class="card-title">Recent Bookings</h4><button class="btn btn-ghost btn-sm" onclick="showSection('bookings')">View all →</button></div>
+        <div id="recent-bookings-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h4 class="card-title">Quick Actions</h4></div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <a href="/search.html" class="btn btn-primary" style="justify-content:center">🔍 Find a Ride</a>
+          <button class="btn btn-outline" onclick="showSection('complaints');setTimeout(()=>openModal('complaint-modal'),100)" style="justify-content:center">📋 Raise Complaint</button>
+          <div id="owner-quick" style="display:none;margin-top:2px">
+            <button class="btn btn-outline" onclick="showSection('trips');setTimeout(()=>openModal('trip-modal'),200)" style="width:100%;justify-content:center">➕ Post New Trip</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-bookings" style="display:none">
+    <div class="page-header"><h1 class="page-title">My Bookings</h1><p class="page-subtitle">All your ride bookings</p></div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#ID</th><th>Route</th><th>Departure</th><th>Seats</th><th>Fare</th><th>Status</th><th>Payment</th><th>Actions</th></tr></thead>
+          <tbody id="bookings-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-vehicles" style="display:none">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><h1 class="page-title">My Vehicles</h1><p class="page-subtitle">Manage your registered vehicles</p></div>
+      <button class="btn btn-primary" onclick="openVehicleModal()">➕ Add Vehicle</button>
+    </div>
+    <div id="vehicles-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px"></div>
+  </section>
+
+  <section id="sec-trips" style="display:none">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><h1 class="page-title">My Trips</h1><p class="page-subtitle">Trips you've posted</p></div>
+      <button class="btn btn-primary" onclick="openModal('trip-modal')">➕ Post Trip</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Route</th><th>Departure</th><th>Seats</th><th>Fare/Seat</th><th>Status</th><th>Bookings</th><th>Actions</th></tr></thead>
+          <tbody id="trips-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-owner-bookings" style="display:none">
+    <div class="page-header">
+      <h1 class="page-title">Booking Requests</h1>
+      <p class="page-subtitle">Review and manage rider booking requests for your trips</p>
+    </div>
+    <div class="card" style="margin-bottom:24px">
+      <div class="card-header">
+        <h4 class="card-title">⏳ Pending Requests <span id="pending-count" class="badge badge-amber" style="margin-left:8px">0</span></h4>
+      </div>
+      <div id="pending-bookings-list" class="table-wrap">
+        <div class="empty-state" style="padding:40px"><div class="empty-icon">📝</div><div class="empty-text">No pending booking requests</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <h4 class="card-title">📋 All Bookings</h4>
+      </div>
+      <div id="owner-all-bookings-list" class="table-wrap">
+        <div class="empty-state" style="padding:40px"><div class="empty-icon">📋</div><div class="empty-text">No bookings yet</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-complaints" style="display:none">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><h1 class="page-title">My Complaints</h1><p class="page-subtitle">Track your submitted complaints</p></div>
+      <button class="btn btn-primary" onclick="openModal('complaint-modal')">➕ New Complaint</button>
+    </div>
+    <div id="complaints-list" style="display:grid;gap:14px"></div>
+  </section>
+
+  <section id="sec-profile" style="display:none">
+    <div class="page-header"><h1 class="page-title">Profile Settings</h1></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+      <div class="card">
+        <h4 style="margin-bottom:20px;font-size:1rem;font-weight:700">Personal Information</h4>
+        <form id="profile-form" novalidate>
+          <div class="form-group"><label class="form-label">Full Name <span class="required">*</span></label><input type="text" name="name" class="form-control" id="prof-name"><div class="form-error"></div></div>
+          <div class="form-group"><label class="form-label">Email</label><input type="email" class="form-control" id="prof-email" disabled style="opacity:0.6"><div class="form-hint">Email cannot be changed</div></div>
+          <div class="form-group"><label class="form-label">Mobile <span class="required">*</span></label><input type="tel" name="phone_no" class="form-control" id="prof-phone" maxlength="10"><div class="form-error"></div></div>
+          <div class="form-group"><label class="form-label">Role</label><input type="text" class="form-control" id="prof-role" disabled style="opacity:0.6;text-transform:capitalize"></div>
+          <button type="submit" class="btn btn-primary" id="profile-save-btn">Save Changes</button>
+        </form>
+      </div>
+      <div class="card">
+        <h4 style="margin-bottom:20px;font-size:1rem;font-weight:700">Change Password</h4>
+        <form id="pwd-form" novalidate>
+          <div class="form-group"><label class="form-label">Current Password <span class="required">*</span></label><input type="password" name="current_password" class="form-control" placeholder="Current password"><div class="form-error"></div></div>
+          <div class="form-group"><label class="form-label">New Password <span class="required">*</span></label><input type="password" name="new_password" class="form-control" id="new-pwd-input" placeholder="New password"><div class="pwd-strength" style="margin-top:6px"><div class="pwd-bar"><div class="pwd-fill" id="new-pwd-fill" style="width:0"></div></div><div class="pwd-text" id="new-pwd-text"></div></div><div class="form-error"></div><div class="form-hint">8+ chars, uppercase, lowercase, number, special char</div></div>
+          <div class="form-group"><label class="form-label">Confirm Password <span class="required">*</span></label><input type="password" name="confirm_pwd" class="form-control" placeholder="Confirm new password"><div class="form-error"></div></div>
+          <button type="submit" class="btn btn-primary" id="pwd-save-btn">Update Password</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<!-- Tracking Controls Floating Panel (for Owners) -->
+<div id="tracking-controls" class="tracking-controls">
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <span style="color:var(--amber-500);font-weight:700">📍 Live Tracking Active</span>
+    <span id="tracking-trip-id" style="font-size:0.8rem;color:var(--text-muted)">Trip #0</span>
+    <button class="btn btn-danger btn-sm" onclick="stopLiveTracking()">Stop Tracking</button>
+  </div>
+</div>
+
+<!-- Tracking Modal for Riders -->
+<div class="modal-overlay" id="tracking-modal">
+  <div class="modal" style="max-width: 700px">
+    <div class="modal-header">
+      <h3 class="modal-title">📍 Live Trip Tracking</h3>
+      <button class="modal-close" onclick="stopTrackingUpdates();closeModal('tracking-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="tracking-trip-info" style="background:var(--bg-surface);border-radius:var(--radius-md);padding:14px;margin-bottom:16px">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <div><strong id="tracking-route">Loading...</strong></div>
+          <div><span id="tracking-status-badge"></span></div>
+        </div>
+        <div id="tracking-owner-info" style="font-size:0.8rem;color:var(--text-muted);margin-top:8px"></div>
+      </div>
+      <div id="tracking-map" style="height: 350px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle);"></div>
+      <div id="tracking-last-update" style="font-size:0.7rem;color:var(--text-muted);margin-top:8px;text-align:center"></div>
+      <div id="tracking-note" style="margin-top:12px;padding:10px;background:var(--amber-glow);border-radius:var(--radius-sm);font-size:0.75rem;color:var(--text-secondary);display:none">
+        📍 Owner hasn't started live tracking yet. Check back closer to departure time.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="stopTrackingUpdates()">Stop Updates</button>
+      <button class="btn btn-primary" onclick="refreshTrackingLocation()">Refresh Location</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vehicle Modal -->
+<div class="modal-overlay" id="vehicle-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title" id="vehicle-modal-title">Add Vehicle</h3><button class="modal-close" onclick="closeModal('vehicle-modal')">✕</button></div>
+    <div class="modal-body">
+      <form id="vehicle-form" novalidate>
+        <input type="hidden" id="edit-vehicle-id">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Registration No <span class="required">*</span></label><input type="text" name="registration_no" class="form-control" placeholder="MP-09-AB-1234" id="v-regno" style="text-transform:uppercase"><div class="form-error"></div><div class="form-hint">Format: MP-09-AB-1234</div></div>
+          <div class="form-group"><label class="form-label">Vehicle Type <span class="required">*</span></label><select name="vehicle_type" class="form-control"><option value="">Select type</option><option>Car</option><option>Bike</option><option>Auto</option><option>Van</option><option>SUV</option></select><div class="form-error"></div></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Brand <span class="required">*</span></label><input type="text" name="brand" class="form-control" placeholder="e.g. Maruti, Honda"><div class="form-error"></div></div>
+          <div class="form-group"><label class="form-label">Model <span class="required">*</span></label><input type="text" name="model" class="form-control" placeholder="e.g. Swift, City"><div class="form-error"></div></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Color <span class="required">*</span></label><input type="text" name="color" class="form-control" placeholder="e.g. White"><div class="form-error"></div></div>
+          <div class="form-group"><label class="form-label">Seating Capacity <span class="required">*</span></label><input type="number" name="capacity" class="form-control" placeholder="e.g. 4" min="1" max="20"><div class="form-error"></div></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Fuel Type</label><select name="fuel_type" class="form-control"><option>Petrol</option><option>Diesel</option><option>CNG</option><option>Electric</option></select></div>
+          <div class="form-group"><label class="form-label">AC Available</label><select name="ac_available" class="form-control"><option value="0">No AC</option><option value="1">Yes AC</option></select></div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('vehicle-modal')">Cancel</button><button class="btn btn-primary" id="vehicle-save-btn" onclick="saveVehicle()">Save Vehicle</button></div>
+  </div>
+</div>
+
+<!-- Trip Modal -->
+<div class="modal-overlay" id="trip-modal">
+  <div class="modal" style="max-width:650px">
+    <div class="modal-header"><h3 class="modal-title" id="trip-modal-title">Post New Trip</h3><button class="modal-close" onclick="closeModal('trip-modal')">✕</button></div>
+    <div class="modal-body">
+      <form id="trip-form" novalidate>
+        <input type="hidden" id="edit-trip-id">
+        <div class="form-group">
+          <label class="form-label">Select Vehicle <span class="required">*</span></label>
+          <select name="vehicle_id" class="form-control" id="trip-vehicle">
+            <option value="">-- Select a vehicle --</option>
+          </select>
+          <div class="form-error"></div>
+          <div class="form-hint" id="vehicle-hint" style="display:none;color:var(--red)"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">From (Origin) <span class="required">*</span></label>
+            <div class="map-picker">
+              <div class="map-picker-input-group">
+                <input type="text" name="origin" class="form-control" id="trip-origin" placeholder="e.g. Indore Railway Station" style="flex:1">
+                <button type="button" class="btn btn-outline btn-sm map-picker-btn" id="origin-map-btn">📍 Pick from Map</button>
+              </div>
+              <div id="origin-picker-map" class="picker-map"></div>
+              <input type="hidden" name="origin_lat" id="trip-origin-lat">
+              <input type="hidden" name="origin_lng" id="trip-origin-lng">
+              <div class="coords-hint" id="origin-coords-hint"></div>
+            </div>
+            <div class="form-error"></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">To (Destination) <span class="required">*</span></label>
+            <div class="map-picker">
+              <div class="map-picker-input-group">
+                <input type="text" name="destination" class="form-control" id="trip-destination" placeholder="e.g. Ujjain" style="flex:1">
+                <button type="button" class="btn btn-outline btn-sm map-picker-btn" id="dest-map-btn">📍 Pick from Map</button>
+              </div>
+              <div id="dest-picker-map" class="picker-map"></div>
+              <input type="hidden" name="destination_lat" id="trip-dest-lat">
+              <input type="hidden" name="destination_lng" id="trip-dest-lng">
+              <div class="coords-hint" id="dest-coords-hint"></div>
+            </div>
+            <div class="form-error"></div>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Departure Date & Time <span class="required">*</span></label>
+            <input type="datetime-local" name="departure_datetime" class="form-control" id="trip-departure">
+            <div class="form-error"></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Distance (km) <span class="form-hint" style="display:inline">(optional)</span></label>
+            <input type="number" name="distance_km" class="form-control" placeholder="e.g. 55" min="1" step="0.1">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Seats Available <span class="required">*</span></label>
+            <input type="number" name="seats_available" class="form-control" placeholder="e.g. 3" min="1" max="20" id="trip-seats">
+            <div class="form-error"></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Fare Per Seat (₹) <span class="required">*</span></label>
+            <input type="number" name="fare_per_seat" class="form-control" placeholder="e.g. 150" min="1" step="1">
+            <div class="form-error"></div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Description (optional)</label>
+          <textarea name="description" class="form-control" rows="2" placeholder="Any notes for passengers..."></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('trip-modal')">Cancel</button>
+      <button class="btn btn-primary" id="trip-save-btn" onclick="saveTrip()">Post Trip</button>
+    </div>
+  </div>
+</div>
+
+<!-- Complaint Modal -->
+<div class="modal-overlay" id="complaint-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title">Raise a Complaint</h3><button class="modal-close" onclick="closeModal('complaint-modal')">✕</button></div>
+    <div class="modal-body">
+      <form id="complaint-form" novalidate>
+        <div class="form-group"><label class="form-label">Subject <span class="required">*</span></label><input type="text" name="subject" class="form-control" placeholder="Brief description (min 5 chars)" minlength="5"><div class="form-error"></div></div>
+        <div class="form-group"><label class="form-label">Description <span class="required">*</span></label><textarea name="description" class="form-control" rows="4" placeholder="Detailed description of your complaint..." minlength="10"></textarea><div class="form-error"></div></div>
+        <div class="form-group"><label class="form-label">Related Trip ID (optional)</label><input type="number" name="trip_id" class="form-control" placeholder="Trip ID if related to a specific trip"></div>
+      </form>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('complaint-modal')">Cancel</button><button class="btn btn-primary" id="complaint-save-btn" onclick="saveComplaint()">Submit</button></div>
+  </div>
+</div>
+
+<div class="toast-container"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/js/app.js"></script>
+<script src="/js/payment.js"></script>
+<script src="/js/map-picker.js"></script>
+<script>
+if (!auth.requireAuth()) throw '';
+const user = auth.getUser();
+buildNavbar('dashboard');
+initDashboard();
+
+const sectionParam = new URLSearchParams(window.location.search).get('section');
+if (sectionParam === 'owner-bookings' && user.role === 'vehicle_owner') {
+  setTimeout(() => showSection('owner-bookings'), 500);
+} else if (sectionParam && sectionParam !== 'owner-bookings') {
+  setTimeout(() => showSection(sectionParam), 500);
+}
+
+let originPicker = null;
+let destPicker = null;
+
+// Live tracking variables for OWNER
+let currentTrackingTripId = null;
+let locationWatchId = null;
+let trackingInterval = null;
+
+// Tracking variables for RIDER
+let riderTrackingInterval = null;
+let trackingMap = null;
+let trackingMarker = null;
+let routePolyline = null;
+let currentRiderTrackingTripId = null;
+
+async function initDashboard() {
+  document.getElementById('welcome-name').textContent = 'Hello, ' + user.name.split(' ')[0] + ' 👋';
+  document.getElementById('welcome-sub').textContent  = user.role === 'vehicle_owner' ? 'Vehicle Owner Dashboard' : 'Rider Dashboard';
+  if (user.role === 'vehicle_owner') {
+    document.getElementById('owner-nav').style.display   = 'block';
+    document.getElementById('owner-quick').style.display = 'block';
+  }
+  loadOverview();
+  handleUrlActions();
+  startNotificationRefresh();
+}
+
+function showSection(name) {
+  ['overview','bookings','vehicles','trips','complaints','profile','owner-bookings'].forEach(s => {
+    const el = document.getElementById('sec-'+s);
+    if (el) el.style.display = 'none';
+    const nav = document.getElementById('nav-'+s);
+    if (nav) nav.classList.remove('active');
+  });
+  
+  const section = document.getElementById('sec-'+name);
+  if (section) section.style.display = 'block';
+  
+  const navItem = document.getElementById('nav-'+name);
+  if (navItem) navItem.classList.add('active');
+  
+  const loaders = { 
+    overview: loadOverview, 
+    bookings: loadBookings, 
+    vehicles: loadVehicles, 
+    trips: loadTrips, 
+    complaints: loadComplaints, 
+    profile: loadProfile,
+    'owner-bookings': loadOwnerBookings
+  };
+  if (loaders[name]) loaders[name]();
+}
+
+async function loadOverview() {
+  try {
+    const res = await api.get('/bookings/my');
+    const bookings = res.data || [];
+    const confirmed = bookings.filter(b => b.booking_status === 'confirmed').length;
+    const spent     = bookings.filter(b => b.booking_status !== 'cancelled').reduce((s,b) => s + parseFloat(b.total_fare||0), 0);
+    const unpaid    = bookings.filter(b => b.booking_status === 'confirmed' && (!b.payment || b.payment.payment_status !== 'success')).length;
+
+    document.getElementById('user-stats').innerHTML = `
+      <div class="stat-card"><div class="stat-icon amber">🎫</div><div><div class="stat-value">${bookings.length}</div><div class="stat-label">Total Bookings</div></div></div>
+      <div class="stat-card"><div class="stat-icon green">✅</div><div><div class="stat-value">${confirmed}</div><div class="stat-label">Confirmed</div></div></div>
+      <div class="stat-card"><div class="stat-icon blue">💰</div><div><div class="stat-value">${formatCurrency(spent)}</div><div class="stat-label">Total Spent</div></div></div>
+      <div class="stat-card"><div class="stat-icon ${unpaid>0?'red':'amber'}">⏳</div><div><div class="stat-value">${unpaid}</div><div class="stat-label">Pending Payment</div></div></div>`;
+
+    document.getElementById('recent-bookings-list').innerHTML = bookings.slice(0,5).length ? bookings.slice(0,5).map(b => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border-subtle)">
+        <div><div style="font-size:0.875rem;font-weight:600">${b.origin} → ${b.destination}</div><div style="font-size:0.75rem;color:var(--text-muted)">${formatDate(b.departure_datetime)}</div></div>
+        <div style="text-align:right">${statusBadge(b.booking_status)}<div style="font-size:0.8rem;color:var(--amber-400);font-weight:600;margin-top:3px">${formatCurrency(b.total_fare)}</div></div>
+      </div>`).join('') : '<div class="empty-state" style="padding:20px"><div class="empty-text">No bookings yet. <a href="/search.html">Find a ride</a></div></div>';
+  } catch {}
+}
+
+let myBookings = [];
+async function loadBookings() {
+  try {
+    const res = await api.get('/bookings/my');
+    myBookings = res.data || [];
+    const tbody = document.getElementById('bookings-tbody');
+    if (!myBookings.length) {
+      tbody.innerHTML='<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">🎫</div><div class="empty-title">No bookings yet</div><a href="/search.html" class="btn btn-primary btn-sm" style="margin-top:12px">Find a Ride</a></div></td></tr>';
+      return;
+    }
+    tbody.innerHTML = myBookings.map(b => {
+      const isPaid = b.payment && b.payment.payment_status === 'success';
+      const canPay = b.booking_status === 'confirmed' && !isPaid;
+      const canCancel = b.booking_status === 'pending' || b.booking_status === 'confirmed';
+      const canTrack = (b.booking_status === 'confirmed') && b.trip_id;
+      
+      return `<tr>
+        <td>#${b.booking_id}</td>
+        <td><div style="font-weight:600">${escapeHtml(b.origin)}</div><div style="font-size:0.75rem;color:var(--text-muted)">→ ${escapeHtml(b.destination)}</div></td>
+        <td>${formatDateTime(b.departure_datetime)}</td>
+        <td>${b.seats_booked}</td>
+        <td style="color:var(--amber-400);font-weight:700">${formatCurrency(b.total_fare)}</td>
+        <td>${statusBadge(b.booking_status)}</td>
+        <td>${isPaid ? `<span class="badge badge-green">✅ ${b.payment.payment_mode}</span>` : `<span class="badge badge-red">⏳ ${b.booking_status === 'pending' ? 'Awaiting confirmation' : 'Unpaid'}</span>`}</td>
+        <td>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${canPay ? `<button class="btn btn-success btn-sm" onclick="payBooking(${b.booking_id})">💳 Pay</button>` : ''}
+            ${canCancel ? `<button class="btn btn-danger btn-sm" onclick="cancelBooking(${b.booking_id})">Cancel</button>` : ''}
+            ${canTrack ? `<button class="btn btn-primary btn-sm" onclick="openTrackingModal(${b.trip_id}, ${b.booking_id})">📍 Track</button>` : ''}
+            <button class="btn btn-outline btn-sm" onclick="openPrivateChat(${b.owner_id || 0}, '${escapeHtml(b.owner_name || 'Driver')}', ${b.trip_id})">💬 Message Driver</button>
+            <button class="btn btn-outline btn-sm" onclick="openGroupChat(${b.trip_id}, '${escapeHtml(b.origin)} → ${escapeHtml(b.destination)}')">💬 Group Chat</button>
+            <button class="btn btn-outline btn-sm" onclick="showBroadcasts(${b.trip_id})">📢 Announcements</button>
+          </div>
+         </td>
+      </tr>`;
+    }).join('');
+  } catch { toast.error('Failed to load bookings.'); }
+}
+
+function payBooking(bookingId) {
+  initiatePayment(bookingId,
+    () => { toast.success('Payment confirmed! ✅'); loadBookings(); loadOverview(); },
+    (err) => { if (err !== 'cancelled') toast.error('Payment failed. Try again.'); }
+  );
+}
+
+async function cancelBooking(id) {
+  if (!confirm('Cancel this booking? This cannot be undone.')) return;
+  try {
+    await api.put(`/bookings/${id}/cancel`, {});
+    toast.success('Booking cancelled.');
+    loadBookings(); loadOverview();
+  } catch (err) { toast.error(err.message || 'Failed to cancel.'); }
+}
+
+let myVehicles = [];
+async function loadVehicles() {
+  try {
+    const res = await api.get('/vehicles/my');
+    myVehicles = res.data || [];
+    const grid = document.getElementById('vehicles-grid');
+    if (!myVehicles.length) {
+      grid.innerHTML = '<div class="empty-state" style="padding:48px;grid-column:1/-1"><div class="empty-icon">🚗</div><div class="empty-title">No vehicles added</div><div class="empty-text">Add your vehicle to start posting trips</div></div>';
+      return;
+    }
+    grid.innerHTML = myVehicles.map(v => `
+      <div class="card">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+          <div style="width:48px;height:48px;background:var(--amber-glow);border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;font-size:1.5rem">${v.vehicle_type==='Bike'?'🏍️':v.vehicle_type==='Auto'?'🛺':'🚗'}</div>
+          <div><div style="font-weight:700">${v.brand} ${v.model}</div><div style="font-size:0.8rem;color:var(--text-muted)">${v.registration_no}</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:0.825rem;color:var(--text-muted);margin-bottom:14px">
+          <span>🚗 ${v.vehicle_type}</span><span>🎨 ${v.color}</span>
+          <span>💺 ${v.capacity} seats</span><span>⛽ ${v.fuel_type}</span>
+          ${v.ac_available ? '<span>❄️ AC</span>' : ''}
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-outline btn-sm" onclick="editVehicle(${v.vehicle_id})">✏️ Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteVehicle(${v.vehicle_id})">🗑️ Remove</button>
+        </div>
+      </div>`).join('');
+  } catch { toast.error('Failed to load vehicles.'); }
+}
+
+function openVehicleModal() {
+  document.getElementById('vehicle-form').reset();
+  document.getElementById('edit-vehicle-id').value = '';
+  document.getElementById('vehicle-modal-title').textContent = 'Add Vehicle';
+  document.getElementById('v-regno').disabled = false;
+  validate.clearErrors(document.getElementById('vehicle-form'));
+  openModal('vehicle-modal');
+}
+
+function editVehicle(id) {
+  const v = myVehicles.find(x => x.vehicle_id===id);
+  if (!v) return;
+  const form = document.getElementById('vehicle-form');
+  form.vehicle_type.value  = v.vehicle_type;
+  form.brand.value         = v.brand;
+  form.model.value         = v.model;
+  form.color.value         = v.color;
+  form.capacity.value      = v.capacity;
+  form.fuel_type.value     = v.fuel_type;
+  form.ac_available.value  = v.ac_available;
+  document.getElementById('v-regno').value   = v.registration_no;
+  document.getElementById('v-regno').disabled= true;
+  document.getElementById('edit-vehicle-id').value = id;
+  document.getElementById('vehicle-modal-title').textContent = 'Edit Vehicle';
+  openModal('vehicle-modal');
+}
+
+async function saveVehicle() {
+  const form = document.getElementById('vehicle-form');
+  validate.clearErrors(form);
+  let valid = true;
+  const editId = document.getElementById('edit-vehicle-id').value;
+  if (!editId && !validate.field(form.querySelector('[name="registration_no"]'), v => validate.regNo(v), 'Format: MP-09-AB-1234')) valid = false;
+  if (!validate.field(form.querySelector('[name="vehicle_type"]'),  v => !!v, 'Select vehicle type')) valid = false;
+  if (!validate.field(form.querySelector('[name="brand"]'),         v => v.trim().length>=1, 'Brand required')) valid = false;
+  if (!validate.field(form.querySelector('[name="model"]'),         v => v.trim().length>=1, 'Model required')) valid = false;
+  if (!validate.field(form.querySelector('[name="color"]'),         v => v.trim().length>=1, 'Color required')) valid = false;
+  if (!validate.field(form.querySelector('[name="capacity"]'),      v => parseInt(v)>=1&&parseInt(v)<=20, 'Capacity 1-20')) valid = false;
+  if (!valid) return;
+
+  const btn = document.getElementById('vehicle-save-btn');
+  setLoading(btn, true);
+  const data = {
+    registration_no: form.querySelector('[name="registration_no"]').value.toUpperCase(),
+    vehicle_type: form.vehicle_type.value, brand: form.brand.value.trim(), model: form.model.value.trim(),
+    color: form.color.value.trim(), capacity: parseInt(form.capacity.value),
+    fuel_type: form.fuel_type.value, ac_available: parseInt(form.ac_available.value)
+  };
+  try {
+    if (editId) await api.put(`/vehicles/${editId}`, data);
+    else await api.post('/vehicles', data);
+    closeModal('vehicle-modal');
+    toast.success(editId ? 'Vehicle updated!' : 'Vehicle added!');
+    loadVehicles();
+  } catch (err) {
+    if (err.errors) validate.showServerErrors(form, err.errors);
+    else toast.error(err.message || 'Failed.');
+    setLoading(btn, false);
+  }
+}
+
+async function deleteVehicle(id) {
+  if (!confirm('Remove this vehicle?')) return;
+  try { await api.delete(`/vehicles/${id}`); toast.success('Vehicle removed.'); loadVehicles(); }
+  catch (err) { toast.error(err.message || 'Failed.'); }
+}
+
+async function loadVehiclesForTrip() {
+  try {
+    const res = await api.get('/vehicles/my');
+    myVehicles = res.data || [];
+    const sel = document.getElementById('trip-vehicle');
+    const hint = document.getElementById('vehicle-hint');
+    
+    if (!myVehicles.length) {
+      sel.innerHTML = '<option value="">-- No vehicles found --</option>';
+      if (hint) {
+        hint.style.display = 'block';
+        hint.innerHTML = '⚠️ You need to <a href="#" onclick="showSection(\'vehicles\');closeModal(\'trip-modal\');return false">add a vehicle</a> before posting a trip.';
+      }
+      return false;
+    }
+    
+    sel.innerHTML = '<option value="">-- Select a vehicle --</option>' + 
+      myVehicles.map(v => `<option value="${v.vehicle_id}">${v.brand} ${v.model} (${v.registration_no}) - ${v.capacity} seats</option>`).join('');
+    
+    if (hint) hint.style.display = 'none';
+    return true;
+  } catch (err) {
+    console.error('Failed to load vehicles:', err);
+    return false;
+  }
+}
+
+const originalOpenModal = window.openModal;
+window.openModal = function(id) {
+  originalOpenModal(id);
+  if (id === 'trip-modal') {
+    document.getElementById('trip-form').reset();
+    document.getElementById('edit-trip-id').value = '';
+    document.getElementById('trip-modal-title').textContent = 'Post New Trip';
+    document.getElementById('trip-origin-lat').value = '';
+    document.getElementById('trip-origin-lng').value = '';
+    document.getElementById('trip-dest-lat').value = '';
+    document.getElementById('trip-dest-lng').value = '';
+    document.getElementById('origin-coords-hint').innerHTML = '';
+    document.getElementById('dest-coords-hint').innerHTML = '';
+    
+    const now = new Date();
+    now.setMinutes(now.getMinutes() + 30);
+    document.getElementById('trip-departure').min = now.toISOString().slice(0, 16);
+    
+    loadVehiclesForTrip().then(hasVehicles => {
+      if (!hasVehicles && typeof toast !== 'undefined') {
+        toast.warning('Please add a vehicle first');
+      }
+    });
+    
+    setTimeout(() => {
+      if (typeof setupLocationPicker !== 'undefined') {
+        if (originPicker) originPicker = null;
+        if (destPicker) destPicker = null;
+        
+        originPicker = setupLocationPicker('trip-origin', 'origin-picker-map', 'origin-map-btn', (address, lat, lng) => {
+          document.getElementById('trip-origin-lat').value = lat;
+          document.getElementById('trip-origin-lng').value = lng;
+          document.getElementById('origin-coords-hint').innerHTML = `📍 Selected: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        });
+        
+        destPicker = setupLocationPicker('trip-destination', 'dest-picker-map', 'dest-map-btn', (address, lat, lng) => {
+          document.getElementById('trip-dest-lat').value = lat;
+          document.getElementById('trip-dest-lng').value = lng;
+          document.getElementById('dest-coords-hint').innerHTML = `📍 Selected: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        });
+      }
+    }, 200);
+  }
+};
+
+async function loadTrips() {
+  if (!myVehicles.length) {
+    try {
+      const vRes = await api.get('/vehicles/my');
+      myVehicles = vRes.data || [];
+    } catch (err) {
+      console.error('Failed to load vehicles:', err);
+    }
+  }
+  
+  try {
+    const res = await api.get('/trips/my');
+    const trips = res.data || [];
+    const tbody = document.getElementById('trips-tbody');
+    if (!trips.length) {
+      tbody.innerHTML='<tr><td colspan="9"><div class="empty-state" style="padding:32px"><div class="empty-icon">🗺️</div><div class="empty-title">No trips posted yet</div><button class="btn btn-primary btn-sm" onclick="openModal(\'trip-modal\')" style="margin-top:12px">Post a Trip</button></div></td></tr>';
+      return;
+    }
+    tbody.innerHTML = trips.map(t => `
+      <tr>
+        <td>#${t.trip_id}</td>
+        <td><div style="font-weight:600">${escapeHtml(t.origin)}</div><div style="font-size:0.75rem;color:var(--text-muted)">→ ${escapeHtml(t.destination)}</div></td>
+        <td>${formatDateTime(t.departure_datetime)}</td>
+        <td>${t.seats_available}/${t.seats_total}</td>
+        <td style="color:var(--amber-400);font-weight:700">${formatCurrency(t.fare_per_seat)}</td>
+        <td>${statusBadge(t.trip_status)}</td>
+        <td><span class="badge badge-blue">${t.booking_count||0}</span></td>
+        <td><div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${t.trip_status==='scheduled'?`<button class="btn btn-outline btn-sm" onclick="editTrip(${t.trip_id})">✏️ Edit</button>`:''}
+          ${t.trip_status==='scheduled'?`<button class="btn btn-success btn-sm" onclick="startTrip(${t.trip_id})">🚀 Start Trip</button>`:''}
+          ${t.trip_status==='ongoing'?`<button class="btn btn-primary btn-sm" onclick="startLiveTracking(${t.trip_id})">📍 Track Live</button>`:''}
+          ${t.trip_status==='scheduled'?`<button class="btn btn-danger btn-sm" onclick="cancelTrip(${t.trip_id})">Cancel</button>`:''}
+          <button class="btn btn-outline btn-sm" onclick="openGroupChat(${t.trip_id}, '${escapeHtml(t.origin)} → ${escapeHtml(t.destination)}')">💬 Group Chat</button>
+          <button class="btn btn-outline btn-sm" onclick="showBroadcasts(${t.trip_id})">📢 Announcements</button>
+          ${user.role === 'vehicle_owner' ? `<button class="btn btn-primary btn-sm" onclick="openSendBroadcastModal(${t.trip_id}, '${escapeHtml(t.origin)} → ${escapeHtml(t.destination)}')">📢 Send Update</button>` : ''}
+        </div></td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    console.error('Load trips error:', err);
+    toast.error('Failed to load trips.');
+  }
+}
+
+async function editTrip(id) {
+  try {
+    const res = await api.get(`/trips/${id}`);
+    const t = res.data;
+    
+    if (!myVehicles.length) {
+      await loadVehiclesForTrip();
+    }
+    
+    const form = document.getElementById('trip-form');
+    document.getElementById('trip-vehicle').value = t.vehicle_id;
+    document.getElementById('trip-origin').value = t.origin;
+    document.getElementById('trip-destination').value = t.destination;
+    
+    if (t.origin_lat && t.origin_lng) {
+      document.getElementById('trip-origin-lat').value = t.origin_lat;
+      document.getElementById('trip-origin-lng').value = t.origin_lng;
+      document.getElementById('origin-coords-hint').innerHTML = `📍 Selected: ${t.origin_lat}, ${t.origin_lng}`;
+    }
+    if (t.destination_lat && t.destination_lng) {
+      document.getElementById('trip-dest-lat').value = t.destination_lat;
+      document.getElementById('trip-dest-lng').value = t.destination_lng;
+      document.getElementById('dest-coords-hint').innerHTML = `📍 Selected: ${t.destination_lat}, ${t.destination_lng}`;
+    }
+    
+    document.getElementById('trip-departure').value = new Date(t.departure_datetime).toISOString().slice(0, 16);
+    document.getElementById('trip-seats').value = t.seats_available;
+    document.querySelector('[name="fare_per_seat"]').value = t.fare_per_seat;
+    document.querySelector('[name="distance_km"]').value = t.distance_km || '';
+    document.querySelector('[name="description"]').value = t.description || '';
+    document.getElementById('edit-trip-id').value = id;
+    document.getElementById('trip-modal-title').textContent = 'Edit Trip';
+    
+    openModal('trip-modal');
+    
+    setTimeout(() => {
+      if (originPicker && t.origin_lat && t.origin_lng) {
+        originPicker.setLocation(t.origin_lat, t.origin_lng);
+      }
+      if (destPicker && t.destination_lat && t.destination_lng) {
+        destPicker.setLocation(t.destination_lat, t.destination_lng);
+      }
+    }, 200);
+  } catch (err) {
+    console.error('Edit trip error:', err);
+    toast.error('Failed to load trip details.');
+  }
+}
+
+async function saveTrip() {
+  const form = document.getElementById('trip-form');
+  const editId = document.getElementById('edit-trip-id').value;
+  
+  validate.clearErrors(form);
+  
+  const vehicle_id = document.getElementById('trip-vehicle').value;
+  const origin = document.getElementById('trip-origin').value.trim();
+  const destination = document.getElementById('trip-destination').value.trim();
+  const departure = document.getElementById('trip-departure').value;
+  const seats_available = document.getElementById('trip-seats').value;
+  const fare_per_seat = document.querySelector('[name="fare_per_seat"]').value;
+  const distance_km = document.querySelector('[name="distance_km"]').value;
+  const description = document.querySelector('[name="description"]').value.trim();
+  const origin_lat = document.getElementById('trip-origin-lat').value;
+  const origin_lng = document.getElementById('trip-origin-lng').value;
+  const destination_lat = document.getElementById('trip-dest-lat').value;
+  const destination_lng = document.getElementById('trip-dest-lng').value;
+  
+  let valid = true;
+  
+  if (!vehicle_id || vehicle_id === '') {
+    const vehicleSelect = document.getElementById('trip-vehicle');
+    validate.field(vehicleSelect, v => v && v !== '', 'Please select a vehicle');
+    valid = false;
+  }
+  
+  if (!origin || origin.length < 2) {
+    const originInput = document.getElementById('trip-origin');
+    validate.field(originInput, v => v && v.length >= 2, 'Origin is required (min 2 characters)');
+    valid = false;
+  }
+  
+  if (!destination || destination.length < 2) {
+    const destInput = document.getElementById('trip-destination');
+    validate.field(destInput, v => v && v.length >= 2, 'Destination is required (min 2 characters)');
+    valid = false;
+  }
+  
+  if (!departure) {
+    const depInput = document.getElementById('trip-departure');
+    validate.field(depInput, v => !!v, 'Departure date/time is required');
+    valid = false;
+  } else {
+    const depDate = new Date(departure);
+    const now = new Date();
+    if (depDate <= now) {
+      const depInput = document.getElementById('trip-departure');
+      validate.field(depInput, () => false, 'Departure must be in the future');
+      valid = false;
+    }
+  }
+  
+  if (!seats_available || parseInt(seats_available) < 1 || parseInt(seats_available) > 20) {
+    const seatsInput = document.getElementById('trip-seats');
+    validate.field(seatsInput, v => parseInt(v) >= 1 && parseInt(v) <= 20, 'Seats must be between 1 and 20');
+    valid = false;
+  }
+  
+  if (!fare_per_seat || parseFloat(fare_per_seat) < 1) {
+    const fareInput = document.querySelector('[name="fare_per_seat"]');
+    validate.field(fareInput, v => parseFloat(v) >= 1, 'Fare must be at least ₹1');
+    valid = false;
+  }
+  
+  if (valid && vehicle_id) {
+    const selectedVehicle = myVehicles.find(v => v.vehicle_id == vehicle_id);
+    if (selectedVehicle && parseInt(seats_available) > selectedVehicle.capacity) {
+      const seatsInput = document.getElementById('trip-seats');
+      validate.field(seatsInput, () => false, `Cannot exceed vehicle capacity (${selectedVehicle.capacity} seats)`);
+      valid = false;
+    }
+  }
+  
+  if (!valid) return;
+  
+  const btn = document.getElementById('trip-save-btn');
+  setLoading(btn, true);
+  
+  const data = {
+    vehicle_id: parseInt(vehicle_id),
+    origin: origin,
+    destination: destination,
+    origin_lat: origin_lat || null,
+    origin_lng: origin_lng || null,
+    destination_lat: destination_lat || null,
+    destination_lng: destination_lng || null,
+    departure_datetime: departure,
+    seats_available: parseInt(seats_available),
+    fare_per_seat: parseFloat(fare_per_seat),
+    distance_km: distance_km ? parseFloat(distance_km) : null,
+    description: description || null
+  };
+  
+  try {
+    if (editId) {
+      await api.put(`/trips/${editId}`, data);
+      toast.success('Trip updated successfully!');
+    } else {
+      await api.post('/trips', data);
+      toast.success('Trip posted successfully! Riders can now book it.');
+    }
+    
+    closeModal('trip-modal');
+    form.reset();
+    document.getElementById('edit-trip-id').value = '';
+    document.getElementById('trip-modal-title').textContent = 'Post New Trip';
+    document.getElementById('trip-origin-lat').value = '';
+    document.getElementById('trip-origin-lng').value = '';
+    document.getElementById('trip-dest-lat').value = '';
+    document.getElementById('trip-dest-lng').value = '';
+    document.getElementById('origin-coords-hint').innerHTML = '';
+    document.getElementById('dest-coords-hint').innerHTML = '';
+    
+    loadTrips();
+    
+  } catch (err) {
+    console.error('Save trip error:', err);
+    if (err.errors) {
+      validate.showServerErrors(form, err.errors);
+    } else {
+      toast.error(err.message || 'Failed to save trip. Please try again.');
+    }
+    setLoading(btn, false);
+  }
+}
+
+async function cancelTrip(id) {
+  if (!confirm('Cancel this trip? All associated bookings will also be cancelled.')) return;
+  try { await api.delete(`/trips/${id}`); toast.success('Trip cancelled.'); loadTrips(); }
+  catch (err) { toast.error(err.message || 'Failed.'); }
+}
+
+// GPS TRACKING FUNCTIONS FOR OWNERS
+async function startTrip(tripId) {
+  if (!confirm('Start this trip? Your location will be shared with riders.')) return;
+  try {
+    getCurrentLocation(async (location, error) => {
+      if (error) {
+        toast.warning('Could not get your location. Please enable GPS.');
+        return;
+      }
+      
+      await updateTripLiveLocation(tripId, location.lat, location.lng, 'ongoing');
+      toast.success('Trip started! Your location is now being shared with riders.');
+      loadTrips();
+      
+      if (confirm('Do you want to continuously share your live location? This will help riders track your vehicle.')) {
+        startLiveTracking(tripId);
+      }
+    });
+  } catch (err) {
+    toast.error(err.message || 'Failed to start trip');
+  }
+}
+
+function startLiveTracking(tripId) {
+  if (currentTrackingTripId === tripId) {
+    stopLiveTracking();
+    return;
+  }
+  
+  stopLiveTracking();
+  currentTrackingTripId = tripId;
+  
+  const controlDiv = document.getElementById('tracking-controls');
+  document.getElementById('tracking-trip-id').textContent = `Trip #${tripId}`;
+  controlDiv.style.display = 'block';
+  
+  toast.info('Live tracking started. Your location will be updated every 10 seconds.');
+  
+  locationWatchId = watchLocation(async (location) => {
+    if (trackingInterval) clearInterval(trackingInterval);
+    
+    const updateLocation = async () => {
+      try {
+        await updateTripLiveLocation(tripId, location.lat, location.lng);
+        console.log('[TRACKING] Location updated:', location.lat, location.lng);
+      } catch (err) {
+        console.error('[TRACKING] Update failed:', err);
+      }
+    };
+    
+    await updateLocation();
+    trackingInterval = setInterval(updateLocation, 10000);
+  }, (error) => {
+    console.error('Location watch error:', error);
+    toast.error('Failed to track location. Please check GPS permissions.');
+  });
+}
+
+function stopLiveTracking() {
+  if (locationWatchId) {
+    stopLocationWatch(locationWatchId);
+    locationWatchId = null;
+  }
+  if (trackingInterval) {
+    clearInterval(trackingInterval);
+    trackingInterval = null;
+  }
+  if (currentTrackingTripId) {
+    toast.info('Live tracking stopped');
+    currentTrackingTripId = null;
+  }
+  document.getElementById('tracking-controls').style.display = 'none';
+}
+
+// TRACKING FUNCTIONS FOR RIDERS
+async function openTrackingModal(tripId, bookingId) {
+  if (!tripId) {
+    toast.error('Trip information not available');
+    return;
+  }
+  
+  currentRiderTrackingTripId = tripId;
+  
+  if (riderTrackingInterval) {
+    clearInterval(riderTrackingInterval);
+    riderTrackingInterval = null;
+  }
+  
+  openModal('tracking-modal');
+  
+  try {
+    const routeRes = await api.get(`/trips/${tripId}/route`);
+    const tripData = routeRes.data;
+    
+    document.getElementById('tracking-route').innerHTML = `${escapeHtml(tripData.origin)} → ${escapeHtml(tripData.destination)}`;
+    document.getElementById('tracking-status-badge').innerHTML = statusBadge(tripData.trip_status);
+    document.getElementById('tracking-owner-info').innerHTML = `
+      Owner: ${escapeHtml(tripData.owner_name)} | 📞 ${tripData.owner_phone || 'Not provided'}<br>
+      Vehicle: ${tripData.vehicle_info?.brand || ''} ${tripData.vehicle_info?.model || ''} (${tripData.vehicle_info?.registration_no || ''})
+    `;
+    
+    if (trackingMap) {
+      trackingMap.remove();
+      trackingMap = null;
+    }
+    
+    let center = [22.7196, 75.8577];
+    
+    if (tripData.origin_coords && tripData.destination_coords) {
+      center = [
+        (tripData.origin_coords.lat + tripData.destination_coords.lat) / 2,
+        (tripData.origin_coords.lng + tripData.destination_coords.lng) / 2
+      ];
+    }
+    
+    trackingMap = L.map('tracking-map').setView(center, 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap',
+      className: 'leaflet-tile-dark'
+    }).addTo(trackingMap);
+    
+    if (tripData.origin_coords) {
+      const greenIcon = L.divIcon({ 
+        html: '<div style="background:#22c55e;width:14px;height:14px;border-radius:50%;border:2px solid #fff;"></div>', 
+        iconSize: [14, 14], 
+        className: '' 
+      });
+      L.marker([tripData.origin_coords.lat, tripData.origin_coords.lng], { icon: greenIcon })
+        .addTo(trackingMap)
+        .bindPopup(`📍 Pickup: ${escapeHtml(tripData.origin)}`);
+    }
+    
+    if (tripData.destination_coords) {
+      const redIcon = L.divIcon({ 
+        html: '<div style="background:#ef4444;width:14px;height:14px;border-radius:50%;border:2px solid #fff;"></div>', 
+        iconSize: [14, 14], 
+        className: '' 
+      });
+      L.marker([tripData.destination_coords.lat, tripData.destination_coords.lng], { icon: redIcon })
+        .addTo(trackingMap)
+        .bindPopup(`🏁 Drop: ${escapeHtml(tripData.destination)}`);
+    }
+    
+    if (tripData.origin_coords && tripData.destination_coords) {
+      routePolyline = L.polyline([
+        [tripData.origin_coords.lat, tripData.origin_coords.lng],
+        [tripData.destination_coords.lat, tripData.destination_coords.lng]
+      ], { color: '#f59e0b', weight: 3, dashArray: '8,8' }).addTo(trackingMap);
+    }
+    
+    startTrackingUpdates(tripId);
+    
+  } catch (err) {
+    console.error('Failed to load trip route:', err);
+    toast.error('Could not load trip information');
+  }
+}
+
+function startTrackingUpdates(tripId) {
+  if (riderTrackingInterval) clearInterval(riderTrackingInterval);
+  
+  riderTrackingInterval = setInterval(async () => {
+    await fetchAndUpdateLocation(tripId);
+  }, 5000);
+  
+  fetchAndUpdateLocation(tripId);
+}
+
+async function fetchAndUpdateLocation(tripId) {
+  try {
+    const res = await api.get(`/trips/${tripId}/live-location`);
+    const locationData = res.data;
+    
+    const noteEl = document.getElementById('tracking-note');
+    const lastUpdateEl = document.getElementById('tracking-last-update');
+    
+    if (locationData.live_location) {
+      noteEl.style.display = 'none';
+      
+      const { lat, lng, updated_at } = locationData.live_location;
+      
+      if (updated_at) {
+        const updateTime = new Date(updated_at);
+        const now = new Date();
+        const diffSeconds = Math.floor((now - updateTime) / 1000);
+        if (diffSeconds < 60) {
+          lastUpdateEl.innerHTML = `📍 Last update: ${diffSeconds} seconds ago`;
+        } else {
+          lastUpdateEl.innerHTML = `📍 Last update: ${formatDateTime(updated_at)}`;
+        }
+      }
+      
+      if (trackingMap) {
+        if (trackingMarker) {
+          trackingMarker.setLatLng([lat, lng]);
+        } else {
+          const movingIcon = L.divIcon({
+            html: '<div style="background:#f59e0b;width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 10px rgba(245,158,11,0.5);"></div>',
+            iconSize: [18, 18],
+            className: ''
+          });
+          trackingMarker = L.marker([lat, lng], { icon: movingIcon }).addTo(trackingMap);
+          trackingMarker.bindPopup('🚗 Vehicle is here');
+        }
+        
+        trackingMap.setView([lat, lng], 13);
+      }
+      
+      if (locationData.trip_status) {
+        document.getElementById('tracking-status-badge').innerHTML = statusBadge(locationData.trip_status);
+      }
+      
+    } else {
+      noteEl.style.display = 'block';
+      noteEl.innerHTML = '📍 Owner hasn\'t started live tracking yet. Check back closer to departure time.';
+      lastUpdateEl.innerHTML = '⏳ Waiting for owner to start tracking...';
+    }
+    
+  } catch (err) {
+    console.error('Failed to fetch live location:', err);
+    const noteEl = document.getElementById('tracking-note');
+    noteEl.style.display = 'block';
+    noteEl.innerHTML = '⚠️ Unable to fetch live location. The owner may not have started tracking yet.';
+  }
+}
+
+function refreshTrackingLocation() {
+  if (currentRiderTrackingTripId) {
+    fetchAndUpdateLocation(currentRiderTrackingTripId);
+    toast.info('Refreshing location...');
+  }
+}
+
+function stopTrackingUpdates() {
+  if (riderTrackingInterval) {
+    clearInterval(riderTrackingInterval);
+    riderTrackingInterval = null;
+  }
+  trackingMarker = null;
+  currentRiderTrackingTripId = null;
+  toast.info('Live tracking stopped');
+  closeModal('tracking-modal');
+}
+
+async function loadOwnerBookings() {
+  try {
+    const pendingRes = await api.get('/bookings/owner/pending');
+    const pendingBookings = pendingRes.data || [];
+    
+    const pendingCount = pendingBookings.length;
+    document.getElementById('pending-count').textContent = pendingCount;
+    const pendingBadge = document.getElementById('pending-badge');
+    if (pendingBadge) {
+      if (pendingCount > 0) {
+        pendingBadge.textContent = pendingCount;
+        pendingBadge.style.display = 'inline';
+      } else {
+        pendingBadge.style.display = 'none';
+      }
+    }
+    
+    const pendingContainer = document.getElementById('pending-bookings-list');
+    if (pendingBookings.length === 0) {
+      pendingContainer.innerHTML = '<div class="empty-state" style="padding:40px"><div class="empty-icon">✅</div><div class="empty-text">No pending booking requests</div></div>';
+    } else {
+      pendingContainer.innerHTML = `
+        <table style="width:100%">
+          <thead>
+            <tr><th>#ID</th><th>Rider</th><th>Route</th><th>Departure</th><th>Seats</th><th>Fare</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            ${pendingBookings.map(b => `
+              <tr>
+                <td>#${b.booking_id}</td>
+                <td><div style="font-weight:600">${escapeHtml(b.rider_name)}</div><div style="font-size:0.75rem;color:var(--text-muted)">${b.rider_phone}</div></td>
+                <td><div>${escapeHtml(b.origin)}</div><div style="font-size:0.75rem;color:var(--text-muted)">→ ${escapeHtml(b.destination)}</div></td>
+                <td>${formatDateTime(b.departure_datetime)}</td>
+                <td>${b.seats_booked}</td>
+                <td style="color:var(--amber-400);font-weight:700">${formatCurrency(b.total_fare)}</td>
+                <td>
+                  <div style="display:flex;gap:6px">
+                    <button class="btn btn-success btn-sm" onclick="openConfirmModal(${b.booking_id}, '${escapeHtml(b.rider_name).replace(/'/g, "\\'")}', ${b.seats_booked})">✓ Confirm</button>
+                    <button class="btn btn-danger btn-sm" onclick="openRejectModal(${b.booking_id}, '${escapeHtml(b.rider_name).replace(/'/g, "\\'")}')">✗ Reject</button>
+                    <button class="btn btn-outline btn-sm" onclick="openPrivateChat(${b.user_id}, '${escapeHtml(b.rider_name)}', ${b.trip_id})">💬 Chat</button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+    
+    const allRes = await api.get('/bookings/owner/all');
+    const allBookings = allRes.data || [];
+    
+    const allContainer = document.getElementById('owner-all-bookings-list');
+    if (allBookings.length === 0) {
+      allContainer.innerHTML = '<div class="empty-state" style="padding:40px"><div class="empty-icon">📋</div><div class="empty-text">No bookings yet</div></div>';
+    } else {
+      allContainer.innerHTML = `
+        <table style="width:100%">
+          <thead>
+            <tr><th>#ID</th><th>Rider</th><th>Route</th><th>Departure</th><th>Seats</th><th>Fare</th><th>Status</th><th>Booked At</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            ${allBookings.map(b => `
+              <tr>
+                <td>#${b.booking_id}</td>
+                <td><div style="font-weight:600">${escapeHtml(b.rider_name)}</div><div style="font-size:0.75rem;color:var(--text-muted)">${b.rider_phone}</div></td>
+                <td><div>${escapeHtml(b.origin)}</div><div style="font-size:0.75rem;color:var(--text-muted)">→ ${escapeHtml(b.destination)}</div></td>
+                <td>${formatDateTime(b.departure_datetime)}</td>
+                <td>${b.seats_booked}</td>
+                <td style="color:var(--amber-400);font-weight:700">${formatCurrency(b.total_fare)}</td>
+                <td>${statusBadge(b.booking_status)}</td>
+                <td>${formatDateTime(b.booked_at)}</td>
+                <td>
+                  <button class="btn btn-outline btn-sm" onclick="openPrivateChat(${b.user_id}, '${escapeHtml(b.rider_name)}', ${b.trip_id})">💬 Chat</button>
+                 </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+  } catch (err) {
+    console.error('Load owner bookings error:', err);
+    toast.error('Failed to load booking requests.');
+  }
+}
+
+function openConfirmModal(bookingId, riderName, seats) {
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.id = 'confirm-modal';
+  modal.innerHTML = `
+    <div class="modal" style="max-width:400px">
+      <div class="modal-header">
+        <h3 class="modal-title">✓ Confirm Booking</h3>
+        <button class="modal-close" onclick="closeModal('confirm-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p>Confirm booking for <strong>${escapeHtml(riderName)}</strong> (${seats || '?'} seat${seats !== 1 ? 's' : ''})?</p>
+        <p style="color:var(--text-muted);font-size:0.875rem;margin-top:8px">The rider will receive an email confirmation and can proceed with payment.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('confirm-modal')">Cancel</button>
+        <button class="btn btn-success" onclick="confirmBookingAction(${bookingId})">✓ Confirm Booking</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  openModal('confirm-modal');
+}
+
+function openRejectModal(bookingId, riderName) {
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.id = 'reject-modal';
+  modal.innerHTML = `
+    <div class="modal" style="max-width:400px">
+      <div class="modal-header">
+        <h3 class="modal-title">✗ Reject Booking</h3>
+        <button class="modal-close" onclick="closeModal('reject-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p>Reject booking for <strong>${escapeHtml(riderName)}</strong>?</p>
+        <div class="form-group" style="margin-top:12px">
+          <label class="form-label">Reason (optional)</label>
+          <textarea id="rejection-reason" class="form-control" rows="2" placeholder="e.g., Trip full, schedule conflict..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('reject-modal')">Cancel</button>
+        <button class="btn btn-danger" onclick="rejectBookingAction(${bookingId})">✗ Reject Booking</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  openModal('reject-modal');
+}
+
+async function confirmBookingAction(bookingId) {
+  closeModal('confirm-modal');
+  try {
+    await api.put(`/bookings/${bookingId}/confirm`, {});
+    toast.success('Booking confirmed! Rider has been notified via email and notification.');
+    loadOwnerBookings();
+    loadOverview();
+  } catch (err) {
+    toast.error(err.message || 'Failed to confirm booking.');
+  }
+  document.getElementById('confirm-modal')?.remove();
+}
+
+async function rejectBookingAction(bookingId) {
+  const reason = document.getElementById('rejection-reason')?.value.trim() || null;
+  closeModal('reject-modal');
+  try {
+    await api.put(`/bookings/${bookingId}/reject`, { rejection_reason: reason });
+    toast.success('Booking rejected. Rider has been notified via email and notification.');
+    loadOwnerBookings();
+    loadOverview();
+  } catch (err) {
+    toast.error(err.message || 'Failed to reject booking.');
+  }
+  document.getElementById('reject-modal')?.remove();
+}
+
+function handleUrlActions() {
+  const params = new URLSearchParams(window.location.search);
+  const section = params.get('section');
+  const action = params.get('action');
+  const bookingId = params.get('booking');
+  
+  console.log('[URL] Params:', { section, action, bookingId });
+  
+  if (section === 'owner-bookings' && action && bookingId) {
+    showSection('owner-bookings');
+    
+    setTimeout(() => {
+      if (action === 'confirm') {
+        if (confirm(`Confirm booking #${bookingId}?`)) {
+          confirmBookingAction(parseInt(bookingId));
+        }
+      } else if (action === 'reject') {
+        openRejectModal(parseInt(bookingId), 'the rider');
+      }
+      
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, document.title, newUrl);
+    }, 800);
+  }
+}
+
+async function loadComplaints() {
+  try {
+    const res = await api.get('/complaints/my');
+    const list = res.data || [];
+    const container = document.getElementById('complaints-list');
+    if (!list.length) { container.innerHTML = '<div class="empty-state" style="padding:48px"><div class="empty-icon">📋</div><div class="empty-title">No complaints submitted</div></div>'; return; }
+    container.innerHTML = list.map(c => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <div><div style="font-weight:700">${c.subject}</div><div style="font-size:0.8rem;color:var(--text-muted);margin-top:3px">#${c.complaint_id} · ${formatDate(c.created_at)}</div></div>
+          ${statusBadge(c.status)}
+        </div>
+        <p style="font-size:0.875rem;margin-top:10px;color:var(--text-secondary)">${c.description}</p>
+        ${c.admin_response ? `<div style="margin-top:10px;background:var(--green-bg);border-radius:var(--radius-sm);padding:10px;font-size:0.85rem"><strong style="color:var(--green)">Admin Response:</strong> ${c.admin_response}</div>` : ''}
+      </div>`).join('');
+  } catch {}
+}
+
+async function saveComplaint() {
+  const form = document.getElementById('complaint-form');
+  validate.clearErrors(form);
+  let valid = true;
+  if (!validate.field(form.subject,     v => v.trim().length>=5,  'Subject must be at least 5 characters')) valid = false;
+  if (!validate.field(form.description, v => v.trim().length>=10, 'Description must be at least 10 characters')) valid = false;
+  if (!valid) return;
+  const btn = document.getElementById('complaint-save-btn');
+  setLoading(btn, true);
+  try {
+    await api.post('/complaints', { subject: form.subject.value.trim(), description: form.description.value.trim(), trip_id: form.trip_id.value ? parseInt(form.trip_id.value) : null });
+    closeModal('complaint-modal'); form.reset();
+    toast.success('Complaint submitted. We\'ll review it shortly.');
+    loadComplaints();
+  } catch (err) { toast.error(err.message || 'Failed.'); setLoading(btn, false); }
+}
+
+async function loadProfile() {
+  try {
+    const res = await api.get('/auth/me');
+    const u = res.data;
+    document.getElementById('prof-name').value  = u.name;
+    document.getElementById('prof-email').value = u.email;
+    document.getElementById('prof-phone').value = u.phone_no;
+    document.getElementById('prof-role').value  = u.role.replace('_',' ');
+  } catch {}
+}
+
+document.getElementById('profile-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target; validate.clearErrors(form);
+  let valid = true;
+  if (!validate.field(form.name,     v => /^[a-zA-Z\s]{2,100}$/.test(v.trim()), 'Name: 2-100 letters only')) valid = false;
+  if (!validate.field(form.phone_no, v => /^[6-9]\d{9}$/.test(v.trim()),        'Valid 10-digit mobile')) valid = false;
+  if (!valid) return;
+  const btn = document.getElementById('profile-save-btn');
+  setLoading(btn, true);
+  try {
+    await api.put('/auth/profile', { name: form.name.value.trim(), phone_no: form.phone_no.value.trim() });
+    const u = auth.getUser(); u.name = form.name.value.trim(); localStorage.setItem('vs_user', JSON.stringify(u));
+    toast.success('Profile updated!'); setLoading(btn, false);
+  } catch (err) { toast.error(err.message||'Failed.'); setLoading(btn, false); }
+});
+
+document.getElementById('new-pwd-input').addEventListener('input', function() {
+  updatePwdStrength(this, document.getElementById('new-pwd-fill'), document.getElementById('new-pwd-text'));
+});
+
+document.getElementById('pwd-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target; validate.clearErrors(form);
+  let valid = true;
+  if (!validate.field(form.current_password, v => v.length>0, 'Required')) valid = false;
+  if (!validate.field(form.new_password, v => validate.password(v), '8+ chars with uppercase, lowercase, number & @$!%*?&#')) valid = false;
+  if (!validate.field(form.confirm_pwd,  v => v===form.new_password.value, 'Passwords do not match')) valid = false;
+  if (!valid) return;
+  const btn = document.getElementById('pwd-save-btn');
+  setLoading(btn, true);
+  try {
+    await api.post('/auth/change-password', { current_password: form.current_password.value, new_password: form.new_password.value });
+    form.reset(); toast.success('Password changed!'); setLoading(btn, false);
+  } catch (err) { toast.error(err.message||'Failed.'); setLoading(btn, false); }
+});
+
+let notificationInterval = null;
+
+function startNotificationRefresh() {
+  if (notificationInterval) clearInterval(notificationInterval);
+  notificationInterval = setInterval(async () => {
+    if (document.getElementById('notif-panel')?.classList.contains('open')) {
+      await loadNotifications();
+    }
+    await loadNotificationCount();
+    await loadUnreadMessageCount();
+  }, 30000);
+}
+</script>
+</body>
+</html>

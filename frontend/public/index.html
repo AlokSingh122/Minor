@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RideShare — Cost Effective Vehicle Sharing System</title>
+<link rel="stylesheet" href="/css/main.css">
+<style>
+.hero {
+  min-height: calc(100vh - 64px);
+  display: flex; align-items: center;
+  position: relative; overflow: hidden;
+  padding: 60px 0;
+}
+.hero-bg {
+  position: absolute; inset: 0; pointer-events: none;
+  background: 
+    radial-gradient(ellipse at 60% 50%, rgba(245,158,11,0.08) 0%, transparent 60%),
+    radial-gradient(ellipse at 10% 80%, rgba(59,130,246,0.05) 0%, transparent 40%);
+}
+.hero-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 60px; align-items: center;
+}
+.hero-tag {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--amber-glow); border: 1px solid var(--border);
+  border-radius: 99px; padding: 6px 14px;
+  font-size: 0.8rem; font-weight: 600; color: var(--amber-400);
+  margin-bottom: 20px;
+}
+.hero-title {
+  font-size: clamp(2.4rem, 5vw, 3.5rem);
+  font-weight: 800; line-height: 1.1;
+  margin-bottom: 18px;
+}
+.hero-title .accent {
+  background: linear-gradient(135deg, var(--amber-400), var(--amber-600));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-desc { font-size: 1.05rem; color: var(--text-secondary); margin-bottom: 32px; max-width: 480px; line-height: 1.7; }
+.hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.hero-stats { display: flex; gap: 32px; margin-top: 40px; }
+.hero-stat-val { font-family: var(--font-display); font-size: 1.8rem; font-weight: 800; color: var(--amber-400); }
+.hero-stat-lbl { font-size: 0.8rem; color: var(--text-muted); }
+
+.hero-visual {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 28px;
+  box-shadow: 0 30px 80px rgba(0,0,0,0.4);
+  position: relative;
+}
+.hero-visual::before {
+  content: '';
+  position: absolute; top: -1px; left: 20px; right: 20px; height: 3px;
+  background: linear-gradient(90deg, var(--amber-500), var(--amber-600));
+  border-radius: 0 0 4px 4px;
+}
+.quick-search-label {
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--text-muted); margin-bottom: 16px;
+}
+.quick-search-field {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  transition: border-color 0.2s;
+  cursor: text;
+}
+.quick-search-field:hover { border-color: var(--border); }
+.quick-search-icon { font-size: 1rem; color: var(--amber-500); }
+.quick-search-input {
+  flex: 1; background: none; border: none; outline: none;
+  color: var(--text-primary); font-family: var(--font-body); font-size: 0.9rem;
+}
+.quick-search-input::placeholder { color: var(--text-muted); }
+
+.feature-section { padding: 80px 0; }
+.section-header { text-align: center; margin-bottom: 48px; }
+.section-tag {
+  display: inline-block;
+  background: var(--amber-glow); color: var(--amber-400);
+  font-size: 0.75rem; font-weight: 700;
+  padding: 4px 12px; border-radius: 99px; letter-spacing: 0.08em;
+  text-transform: uppercase; margin-bottom: 12px;
+}
+.features-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;
+}
+.feature-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  transition: all 0.3s;
+}
+.feature-card:hover {
+  border-color: var(--border);
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-card);
+}
+.feature-icon {
+  width: 48px; height: 48px;
+  background: var(--amber-glow);
+  border-radius: var(--radius-md);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.4rem; margin-bottom: 16px;
+}
+.feature-title { font-size: 1rem; font-weight: 700; margin-bottom: 8px; }
+.feature-desc { font-size: 0.875rem; color: var(--text-secondary); line-height: 1.6; }
+
+.how-section { padding: 80px 0; background: var(--bg-surface); }
+.steps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+.step-card { text-align: center; padding: 24px 16px; }
+.step-number {
+  width: 44px; height: 44px;
+  background: linear-gradient(135deg, var(--amber-500), var(--amber-600));
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-weight: 800; font-size: 1rem;
+  color: #000; margin: 0 auto 14px;
+}
+.step-title { font-size: 0.95rem; font-weight: 700; margin-bottom: 8px; }
+.step-desc { font-size: 0.825rem; color: var(--text-muted); }
+
+footer {
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  padding: 40px 0 24px;
+}
+.footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; margin-bottom: 32px; }
+.footer-brand { font-family: var(--font-display); font-size: 1.2rem; font-weight: 800; margin-bottom: 10px; }
+.footer-desc { font-size: 0.875rem; color: var(--text-muted); line-height: 1.7; }
+.footer-heading { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; }
+.footer-links { display: flex; flex-direction: column; gap: 8px; }
+.footer-link { font-size: 0.875rem; color: var(--text-secondary); transition: color 0.2s; }
+.footer-link:hover { color: var(--amber-400); }
+.footer-bottom {
+  border-top: 1px solid var(--border-subtle); padding-top: 20px;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 0.8rem; color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .hero-visual { display: none; }
+  .features-grid { grid-template-columns: 1fr 1fr; }
+  .steps-grid { grid-template-columns: 1fr 1fr; }
+  .footer-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .features-grid { grid-template-columns: 1fr; }
+  .steps-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<nav class="navbar" id="main-navbar"></nav>
+
+<main>
+<section class="hero">
+  <div class="hero-bg"></div>
+  <div class="container">
+    <div class="hero-grid">
+      <div class="fade-up">
+        <div class="hero-tag">🚗 Indore's Smart Ride Sharing Platform</div>
+        <h1 class="hero-title">
+          Share Rides,<br>
+          <span class="accent">Save Money</span>,<br>
+          Travel Smart
+        </h1>
+        <p class="hero-desc">Connect with co-passengers on your route. Reduce travel costs, cut traffic, and make commuting more sustainable in Indore.</p>
+        <div class="hero-actions">
+          <a href="/search.html" class="btn btn-primary btn-lg">🔍 Find a Ride</a>
+          <a href="/register.html" class="btn btn-outline btn-lg">Get Started Free</a>
+        </div>
+        <div class="hero-stats">
+          <div><div class="hero-stat-val">₹0</div><div class="hero-stat-lbl">Registration Fee</div></div>
+          <div><div class="hero-stat-val">60%</div><div class="hero-stat-lbl">Cost Savings</div></div>
+          <div><div class="hero-stat-val">24/7</div><div class="hero-stat-lbl">Availability</div></div>
+        </div>
+      </div>
+      <div class="hero-visual fade-up-2">
+        <div class="quick-search-label">🔍 Quick Search</div>
+        <div class="quick-search-field" onclick="$('.quick-search-input',this).focus()">
+          <span class="quick-search-icon">📍</span>
+          <input class="quick-search-input" placeholder="From (e.g. Indore Railway Station)" id="qs-from">
+        </div>
+        <div class="quick-search-field" onclick="$('.quick-search-input',this).focus()">
+          <span class="quick-search-icon">🏁</span>
+          <input class="quick-search-input" placeholder="To (e.g. Airport)" id="qs-to">
+        </div>
+        <div class="quick-search-field" onclick="$('.quick-search-input',this).focus()">
+          <span class="quick-search-icon">📅</span>
+          <input class="quick-search-input" type="date" id="qs-date" style="color:var(--text-primary)">
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:6px;justify-content:center" onclick="doQuickSearch()">
+          Search Available Rides
+        </button>
+        <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border-subtle)">
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:12px">Are you a vehicle owner?</div>
+          <a href="/register.html?role=vehicle_owner" class="btn btn-outline" style="width:100%;justify-content:center">
+            🚗 List Your Vehicle
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feature-section">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-tag">Why RideShare</div>
+      <h2>Everything you need for smart commuting</h2>
+      <p style="color:var(--text-muted);max-width:500px;margin:10px auto">Designed specifically for Indore's commuters with features that make ride sharing safe, affordable, and convenient.</p>
+    </div>
+    <div class="features-grid">
+      <div class="feature-card"><div class="feature-icon">💰</div><div class="feature-title">Cost Effective</div><div class="feature-desc">Share fuel and maintenance costs. Save up to 60% on your daily commute with transparent, fixed fares.</div></div>
+      <div class="feature-card"><div class="feature-icon">📍</div><div class="feature-title">GPS Tracking</div><div class="feature-desc">Real-time vehicle location tracking via Google Maps. Know exactly where your ride is at all times.</div></div>
+      <div class="feature-card"><div class="feature-icon">💳</div><div class="feature-title">Digital Payments</div><div class="feature-desc">Pay securely via UPI, card, or digital wallets. Full transaction history and instant receipts.</div></div>
+      <div class="feature-card"><div class="feature-icon">⭐</div><div class="feature-title">Trusted Ratings</div><div class="feature-desc">Rate your co-passengers and drivers. Build a community of trusted commuters in Indore.</div></div>
+      <div class="feature-card"><div class="feature-icon">🛡️</div><div class="feature-title">Verified Users</div><div class="feature-desc">Every user is registered with real credentials. Secure authentication and role-based access.</div></div>
+      <div class="feature-card"><div class="feature-icon">🌱</div><div class="feature-title">Eco-Friendly</div><div class="feature-desc">Fewer vehicles on the road means less pollution. Contribute to a greener Indore every day you share.</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="how-section">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-tag">How It Works</div>
+      <h2>Start sharing in minutes</h2>
+    </div>
+    <div class="steps-grid">
+      <div class="step-card"><div class="step-number">1</div><div class="step-title">Register Free</div><div class="step-desc">Create your account as a rider or vehicle owner in under 2 minutes.</div></div>
+      <div class="step-card"><div class="step-number">2</div><div class="step-title">Search or Post</div><div class="step-desc">Search available rides or post your own trip with route and timing.</div></div>
+      <div class="step-card"><div class="step-number">3</div><div class="step-title">Book & Pay</div><div class="step-desc">Confirm your booking instantly and pay digitally or in cash.</div></div>
+      <div class="step-card"><div class="step-number">4</div><div class="step-title">Travel & Rate</div><div class="step-desc">Complete your journey and rate your experience to build trust.</div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="container">
+    <div class="footer-grid">
+      <div><div class="footer-brand">🚗 RideShare</div><p class="footer-desc">Cost Effective Vehicle Sharing System — A smart mobility solution for Indore. Developed as a Minor Project at CDGI under guidance of Prof. Anjali Kayat.</p></div>
+      <div><div class="footer-heading">Platform</div><div class="footer-links"><a href="/search.html" class="footer-link">Find a Ride</a><a href="/register.html?role=vehicle_owner" class="footer-link">List Vehicle</a><a href="/login.html" class="footer-link">Login</a><a href="/register.html" class="footer-link">Register</a></div></div>
+      <div><div class="footer-heading">About</div><div class="footer-links"><span class="footer-link">CDGI, Indore</span><span class="footer-link">RGPV, Bhopal</span><span class="footer-link">CSE Department</span><span class="footer-link">2025-26</span></div></div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2025 Vehicle Sharing System | CDGI Indore</span>
+      <span>Made with ❤️ by Aayush, Abhishek, Aditya & Alok</span>
+    </div>
+  </div>
+</footer>
+
+<script src="/js/app.js"></script>
+<script>
+buildNavbar('home');
+document.getElementById('qs-date').valueAsDate = new Date();
+
+function doQuickSearch() {
+  const from = document.getElementById('qs-from').value.trim();
+  const to = document.getElementById('qs-to').value.trim();
+  const date = document.getElementById('qs-date').value;
+  const params = new URLSearchParams();
+  if (from) params.set('origin', from);
+  if (to) params.set('destination', to);
+  if (date) params.set('date', date);
+  window.location.href = `/search.html?${params}`;
+}
+
+document.getElementById('qs-from')?.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('qs-to')?.focus(); });
+document.getElementById('qs-to')?.addEventListener('keydown', e => { if (e.key === 'Enter') doQuickSearch(); });
+</script>
+</body>
+</html>

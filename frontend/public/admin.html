@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Panel — RideShare</title>
+<link rel="stylesheet" href="/css/main.css">
+<style>
+.admin-stat { border-left: 3px solid var(--amber-500); }
+.admin-stat.green { border-left-color: var(--green); }
+.admin-stat.blue { border-left-color: var(--blue); }
+.admin-stat.red { border-left-color: var(--red); }
+</style>
+</head>
+<body>
+<nav class="navbar" id="main-navbar"></nav>
+<div class="page-wrapper">
+
+<!-- Admin Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-section">
+    <div style="padding:0 16px 16px;display:flex;align-items:center;gap:8px">
+      <div style="width:32px;height:32px;background:var(--amber-glow);border-radius:6px;display:flex;align-items:center;justify-content:center">⚙️</div>
+      <span style="font-weight:700;font-size:0.9rem">Admin Panel</span>
+    </div>
+    <div class="sidebar-label">Management</div>
+    <div class="sidebar-item active" onclick="showSection('dashboard')" id="nav-dashboard"><span class="icon">📊</span> Dashboard</div>
+    <div class="sidebar-item" onclick="showSection('users')" id="nav-users"><span class="icon">👥</span> Users</div>
+    <div class="sidebar-item" onclick="showSection('vehicles')" id="nav-vehicles"><span class="icon">🚗</span> Vehicles</div>
+    <div class="sidebar-item" onclick="showSection('trips')" id="nav-trips"><span class="icon">🗺️</span> Trips</div>
+    <div class="sidebar-item" onclick="showSection('bookings')" id="nav-bookings"><span class="icon">🎫</span> Bookings</div>
+    <div class="sidebar-item" onclick="showSection('payments')" id="nav-payments"><span class="icon">💳</span> Payments</div>
+    <div class="sidebar-item" onclick="showSection('complaints')" id="nav-complaints"><span class="icon">📋</span> Complaints <span class="sidebar-badge" id="complaint-badge" style="display:none">!</span></div>
+  </div>
+  <div class="sidebar-section">
+    <div class="sidebar-label">Account</div>
+    <div class="sidebar-item" onclick="auth.logout()"><span class="icon">🚪</span> Logout</div>
+  </div>
+</aside>
+
+<main class="main-content">
+
+  <!-- DASHBOARD -->
+  <section id="sec-dashboard">
+    <div class="page-header">
+      <h1 class="page-title">System Dashboard</h1>
+      <p class="page-subtitle">Overview of the Vehicle Sharing System</p>
+    </div>
+    <div class="stats-grid" id="admin-stats"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px">
+      <div class="card">
+        <div class="card-header"><h4 class="card-title">Recent Bookings</h4></div>
+        <div id="admin-recent-bookings"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h4 class="card-title">Recent Registrations</h4></div>
+        <div id="admin-recent-users"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- USERS -->
+  <section id="sec-users" style="display:none">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><h1 class="page-title">User Management</h1><p class="page-subtitle">All registered users</p></div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <input type="text" id="user-search" class="form-control" placeholder="Search name, email, phone..." style="max-width:280px" oninput="loadUsers()">
+        <select class="form-control" id="user-role-filter" style="max-width:160px" onchange="loadUsers()">
+          <option value="">All Roles</option>
+          <option value="rider">Rider</option>
+          <option value="vehicle_owner">Vehicle Owner</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Rating</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
+          <tbody id="users-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- VEHICLES -->
+  <section id="sec-vehicles" style="display:none">
+    <div class="page-header"><h1 class="page-title">Vehicle Management</h1><p class="page-subtitle">All registered vehicles</p></div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#ID</th><th>Registration</th><th>Type</th><th>Brand/Model</th><th>Capacity</th><th>Owner</th><th>Status</th><th>Added</th></tr></thead>
+          <tbody id="admin-vehicles-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TRIPS -->
+  <section id="sec-trips" style="display:none">
+    <div class="page-header"><h1 class="page-title">Trip Management</h1><p class="page-subtitle">All trips in the system</p></div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#ID</th><th>Route</th><th>Departure</th><th>Seats</th><th>Fare</th><th>Owner</th><th>Vehicle</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="admin-trips-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- BOOKINGS -->
+  <section id="sec-bookings" style="display:none">
+    <div class="page-header"><h1 class="page-title">Booking Management</h1><p class="page-subtitle">All bookings</p></div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#ID</th><th>Rider</th><th>Route</th><th>Departure</th><th>Seats</th><th>Fare</th><th>Status</th><th>Booked At</th><th>Actions</th></tr></thead>
+          <tbody id="admin-bookings-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAYMENTS -->
+  <section id="sec-payments" style="display:none">
+    <div class="page-header"><h1 class="page-title">Payment Records</h1><p class="page-subtitle">All payment transactions</p></div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#ID</th><th>Booking</th><th>User</th><th>Route</th><th>Amount</th><th>Mode</th><th>Status</th><th>Date</th></tr></thead>
+          <tbody id="admin-payments-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPLAINTS -->
+  <section id="sec-complaints" style="display:none">
+    <div class="page-header"><h1 class="page-title">Complaints</h1><p class="page-subtitle">User complaints and issues</p></div>
+    <div id="admin-complaints-list" style="display:grid;gap:14px"></div>
+  </section>
+
+</main>
+</div>
+
+<!-- Complaint Response Modal -->
+<div class="modal-overlay" id="complaint-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">Resolve Complaint</h3>
+      <button class="modal-close" onclick="closeModal('complaint-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="complaint-detail" style="background:var(--bg-surface);border-radius:var(--radius-md);padding:14px;margin-bottom:16px"></div>
+      <form id="complaint-resolve-form">
+        <input type="hidden" id="resolve-complaint-id">
+        <div class="form-group">
+          <label class="form-label">Status <span class="required">*</span></label>
+          <select name="status" class="form-control">
+            <option value="open">Open</option>
+            <option value="in_progress">In Progress</option>
+            <option value="resolved">Resolved</option>
+            <option value="closed">Closed</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Admin Response</label>
+          <textarea name="admin_response" class="form-control" rows="3" placeholder="Your response to the user..."></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('complaint-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="resolveComplaint()">Update Complaint</button>
+    </div>
+  </div>
+</div>
+
+<!-- Trip Status Modal -->
+<div class="modal-overlay" id="trip-status-modal">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-header">
+      <h3 class="modal-title">Update Trip Status</h3>
+      <button class="modal-close" onclick="closeModal('trip-status-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="status-trip-id">
+      <div class="form-group">
+        <label class="form-label">Status</label>
+        <select class="form-control" id="new-trip-status">
+          <option value="scheduled">Scheduled</option>
+          <option value="ongoing">Ongoing</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('trip-status-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="updateTripStatus()">Update</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container"></div>
+<script src="/js/app.js"></script>
+<script>
+if (!auth.requireAuth(['admin'])) throw '';
+buildNavbar('admin');
+showSection('dashboard');
+
+function showSection(name) {
+  ['dashboard','users','vehicles','trips','bookings','payments','complaints'].forEach(s => {
+    document.getElementById('sec-' + s).style.display = 'none';
+    document.getElementById('nav-' + s)?.classList.remove('active');
+  });
+  document.getElementById('sec-' + name).style.display = 'block';
+  document.getElementById('nav-' + name)?.classList.add('active');
+
+  const loaders = { dashboard: loadDashboard, users: loadUsers, vehicles: loadAdminVehicles, trips: loadAdminTrips, bookings: loadAdminBookings, payments: loadAdminPayments, complaints: loadAdminComplaints };
+  loaders[name]?.();
+}
+
+async function loadDashboard() {
+  try {
+    const res = await api.get('/admin/dashboard');
+    const { stats, recent_bookings, recent_users } = res.data;
+
+    document.getElementById('admin-stats').innerHTML = `
+      <div class="stat-card admin-stat"><div class="stat-icon amber">👥</div><div><div class="stat-value">${stats.total_users}</div><div class="stat-label">Total Users</div></div></div>
+      <div class="stat-card admin-stat green"><div class="stat-icon green">🚗</div><div><div class="stat-value">${stats.total_vehicles}</div><div class="stat-label">Vehicles</div></div></div>
+      <div class="stat-card admin-stat blue"><div class="stat-icon blue">🗺️</div><div><div class="stat-value">${stats.total_trips}</div><div class="stat-label">Total Trips</div></div></div>
+      <div class="stat-card admin-stat"><div class="stat-icon amber">🎫</div><div><div class="stat-value">${stats.total_bookings}</div><div class="stat-label">Bookings</div></div></div>
+      <div class="stat-card admin-stat green"><div class="stat-icon green">💰</div><div><div class="stat-value">${formatCurrency(stats.total_revenue)}</div><div class="stat-label">Revenue</div></div></div>
+      <div class="stat-card admin-stat blue"><div class="stat-icon blue">🗺️</div><div><div class="stat-value">${stats.active_trips}</div><div class="stat-label">Active Trips</div></div></div>
+      <div class="stat-card admin-stat red"><div class="stat-icon red">📋</div><div><div class="stat-value">${stats.open_complaints}</div><div class="stat-label">Open Complaints</div></div></div>
+      <div class="stat-card admin-stat"><div class="stat-icon amber">⏳</div><div><div class="stat-value">${stats.pending_payments}</div><div class="stat-label">Pending Payments</div></div></div>
+    `;
+
+    if (stats.open_complaints > 0) {
+      document.getElementById('complaint-badge').textContent = stats.open_complaints;
+      document.getElementById('complaint-badge').style.display = 'inline';
+    }
+
+    document.getElementById('admin-recent-bookings').innerHTML = (recent_bookings || []).slice(0,8).map(b => `
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-subtle);font-size:0.85rem">
+        <div><span style="color:var(--text-primary);font-weight:600">${b.rider_name}</span><span style="color:var(--text-muted)"> · ${b.origin} → ${b.destination}</span></div>
+        <div style="display:flex;gap:8px;align-items:center">${statusBadge(b.booking_status)}<span style="color:var(--amber-400);font-weight:700">${formatCurrency(b.total_fare)}</span></div>
+      </div>
+    `).join('') || '<div class="empty-state" style="padding:20px"><div class="empty-text">No bookings</div></div>';
+
+    document.getElementById('admin-recent-users').innerHTML = (recent_users || []).slice(0,8).map(u => `
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-subtle);font-size:0.85rem">
+        <div><span style="color:var(--text-primary);font-weight:600">${u.name}</span><div style="color:var(--text-muted);font-size:0.75rem">${u.email}</div></div>
+        ${statusBadge(u.role)}
+      </div>
+    `).join('') || '<div class="empty-state" style="padding:20px"><div class="empty-text">No users</div></div>';
+  } catch (err) { toast.error('Failed to load dashboard.'); }
+}
+
+async function loadUsers() {
+  try {
+    const search = document.getElementById('user-search')?.value || '';
+    const role = document.getElementById('user-role-filter')?.value || '';
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (role) params.set('role', role);
+    const res = await api.get('/admin/users?' + params);
+    const users = res.data || [];
+    document.getElementById('users-tbody').innerHTML = users.length ? users.map(u => `
+      <tr>
+        <td>#${u.user_id}</td>
+        <td style="font-weight:600">${u.name}</td>
+        <td>${u.email}</td>
+        <td>${u.phone_no}</td>
+        <td>${statusBadge(u.role)}</td>
+        <td>${u.rating > 0 ? '⭐ ' + u.rating : '—'}</td>
+        <td><span class="badge ${u.is_active ? 'badge-green' : 'badge-red'}">${u.is_active ? 'Active' : 'Inactive'}</span></td>
+        <td>${formatDate(u.created_at)}</td>
+        <td>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-outline btn-sm" onclick="toggleUser(${u.user_id}, ${u.is_active})">${u.is_active ? 'Deactivate' : 'Activate'}</button>
+            ${u.role !== 'admin' ? `<button class="btn btn-danger btn-sm" onclick="deleteUser(${u.user_id})">Delete</button>` : ''}
+          </div>
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="9"><div class="empty-state"><div class="empty-text">No users found</div></div></td></tr>';
+  } catch {}
+}
+
+async function toggleUser(id, isActive) {
+  if (!confirm(`${isActive ? 'Deactivate' : 'Activate'} this user?`)) return;
+  try {
+    await api.put(`/admin/users/${id}/toggle`, {});
+    toast.success('User status updated.');
+    loadUsers();
+  } catch (err) { toast.error(err.message); }
+}
+
+async function deleteUser(id) {
+  if (!confirm('Delete this user? This will deactivate their account.')) return;
+  try {
+    await api.delete(`/admin/users/${id}`);
+    toast.success('User deleted.');
+    loadUsers();
+  } catch (err) { toast.error(err.message); }
+}
+
+async function loadAdminVehicles() {
+  try {
+    const res = await api.get('/vehicles/admin/all');
+    const vehicles = res.data || [];
+    document.getElementById('admin-vehicles-tbody').innerHTML = vehicles.length ? vehicles.map(v => `
+      <tr>
+        <td>#${v.vehicle_id}</td>
+        <td style="font-weight:600">${v.registration_no}</td>
+        <td>${v.vehicle_type}</td>
+        <td>${v.brand} ${v.model} <span style="color:var(--text-muted);font-size:0.8rem">(${v.color})</span></td>
+        <td>${v.capacity}</td>
+        <td>${v.owner_name}<div style="font-size:0.75rem;color:var(--text-muted)">${v.owner_email}</div></td>
+        <td><span class="badge ${v.is_active ? 'badge-green' : 'badge-red'}">${v.is_active ? 'Active' : 'Removed'}</span></td>
+        <td>${formatDate(v.created_at)}</td>
+      </tr>
+    `).join('') : '<tr><td colspan="8"><div class="empty-state"><div class="empty-text">No vehicles</div></div></td></tr>';
+  } catch {}
+}
+
+async function loadAdminTrips() {
+  try {
+    const res = await api.get('/trips/admin/all');
+    const trips = res.data || [];
+    document.getElementById('admin-trips-tbody').innerHTML = trips.length ? trips.map(t => `
+      <tr>
+        <td>#${t.trip_id}</td>
+        <td><div style="font-weight:600">${t.origin}</div><div style="font-size:0.8rem;color:var(--text-muted)">→ ${t.destination}</div></td>
+        <td>${formatDateTime(t.departure_datetime)}</td>
+        <td>${t.seats_available}/${t.seats_total}</td>
+        <td style="color:var(--amber-400);font-weight:700">${formatCurrency(t.fare_per_seat)}/seat</td>
+        <td>${t.owner_name}</td>
+        <td>${t.brand} ${t.model}</td>
+        <td>${statusBadge(t.trip_status)}</td>
+        <td>
+          <button class="btn btn-outline btn-sm" onclick="openTripStatusModal(${t.trip_id}, '${t.trip_status}')">Update Status</button>
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="9"><div class="empty-state"><div class="empty-text">No trips</div></div></td></tr>';
+  } catch {}
+}
+
+function openTripStatusModal(id, status) {
+  document.getElementById('status-trip-id').value = id;
+  document.getElementById('new-trip-status').value = status;
+  openModal('trip-status-modal');
+}
+
+async function updateTripStatus() {
+  const id = document.getElementById('status-trip-id').value;
+  const status = document.getElementById('new-trip-status').value;
+  try {
+    await api.put(`/trips/${id}/status`, { status });
+    closeModal('trip-status-modal');
+    toast.success('Trip status updated.');
+    loadAdminTrips();
+  } catch (err) { toast.error(err.message); }
+}
+
+async function loadAdminBookings() {
+  try {
+    const res = await api.get('/bookings/admin/all');
+    const bookings = res.data || [];
+    document.getElementById('admin-bookings-tbody').innerHTML = bookings.length ? bookings.map(b => `
+      <tr>
+        <td>#${b.booking_id}</td>
+        <td><div style="font-weight:600">${b.rider_name}</div><div style="font-size:0.75rem;color:var(--text-muted)">${b.rider_phone}</div></td>
+        <td><div>${b.origin}</div><div style="font-size:0.8rem;color:var(--text-muted)">→ ${b.destination}</div></td>
+        <td>${formatDateTime(b.departure_datetime)}</td>
+        <td>${b.seats_booked}</td>
+        <td style="color:var(--amber-400);font-weight:700">${formatCurrency(b.total_fare)}</td>
+        <td>${statusBadge(b.booking_status)}</td>
+        <td>${formatDate(b.booked_at)}</td>
+        <td>
+          ${(b.booking_status === 'confirmed' || b.booking_status === 'pending') ? `<button class="btn btn-danger btn-sm" onclick="adminCancelBooking(${b.booking_id})">Cancel</button>` : '—'}
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="9"><div class="empty-state"><div class="empty-text">No bookings</div></div></td></tr>';
+  } catch {}
+}
+
+async function adminCancelBooking(id) {
+  if (!confirm('Cancel this booking?')) return;
+  try {
+    await api.put(`/bookings/${id}/cancel`, {});
+    toast.success('Booking cancelled.');
+    loadAdminBookings();
+  } catch (err) { toast.error(err.message); }
+}
+
+async function loadAdminPayments() {
+  try {
+    const res = await api.get('/admin/payments');
+    const payments = res.data || [];
+    document.getElementById('admin-payments-tbody').innerHTML = payments.length ? payments.map(p => `
+      <tr>
+        <td>#${p.payment_id}</td>
+        <td>#${p.booking_id}</td>
+        <td>${p.user_name}</td>
+        <td>${p.origin} → ${p.destination}</td>
+        <td style="color:var(--amber-400);font-weight:700">${formatCurrency(p.amount)}</td>
+        <td>${p.payment_mode}</td>
+        <td>${statusBadge(p.payment_status)}</td>
+        <td>${formatDate(p.payment_date)}</td>
+      </tr>
+    `).join('') : '<tr><td colspan="8"><div class="empty-state"><div class="empty-text">No payments</div></div></td></tr>';
+  } catch {}
+}
+
+async function loadAdminComplaints() {
+  try {
+    const res = await api.get('/admin/complaints');
+    const complaints = res.data || [];
+    const container = document.getElementById('admin-complaints-list');
+    if (!complaints.length) {
+      container.innerHTML = '<div class="empty-state" style="padding:48px"><div class="empty-icon">✅</div><div class="empty-title">No complaints</div></div>';
+      return;
+    }
+    container.innerHTML = complaints.map(c => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
+          <div>
+            <div style="font-weight:700">${c.subject}</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:3px">
+              #${c.complaint_id} by <strong>${c.user_name}</strong> (${c.user_email}) · ${formatDate(c.created_at)}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            ${statusBadge(c.status)}
+            <button class="btn btn-outline btn-sm" onclick="openResolveModal(${c.complaint_id}, '${c.status}', '${(c.admin_response||'').replace(/'/g,"\\'")}')">Respond</button>
+          </div>
+        </div>
+        <p style="font-size:0.875rem;color:var(--text-secondary)">${c.description}</p>
+        ${c.admin_response ? `<div style="margin-top:10px;background:var(--green-bg);border-radius:var(--radius-sm);padding:10px;font-size:0.85rem"><strong style="color:var(--green)">Your Response:</strong> ${c.admin_response}</div>` : ''}
+      </div>
+    `).join('');
+  } catch {}
+}
+
+function openResolveModal(id, status, response) {
+  document.getElementById('resolve-complaint-id').value = id;
+  document.getElementById('complaint-resolve-form').status.value = status;
+  document.getElementById('complaint-resolve-form').admin_response.value = response || '';
+  document.getElementById('complaint-detail').innerHTML = `<div style="font-size:0.85rem;color:var(--text-muted)">Complaint #${id}</div>`;
+  openModal('complaint-modal');
+}
+
+async function resolveComplaint() {
+  const form = document.getElementById('complaint-resolve-form');
+  const id = document.getElementById('resolve-complaint-id').value;
+  try {
+    await api.put(`/admin/complaints/${id}`, { status: form.status.value, admin_response: form.admin_response.value.trim() || null });
+    closeModal('complaint-modal');
+    toast.success('Complaint updated. User has been notified via email.');
+    loadAdminComplaints();
+  } catch (err) { toast.error(err.message); }
+}
+</script>
+</body>
+</html>
