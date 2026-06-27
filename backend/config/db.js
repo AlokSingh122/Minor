@@ -1,4 +1,8 @@
 const mysql = require('mysql2/promise');
+console.log("Host:", process.env.DB_HOST);
+console.log("Port:", process.env.DB_PORT);
+console.log("User:", process.env.DB_USER);
+console.log("Database:", process.env.DB_NAME);
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',

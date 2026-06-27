@@ -10,29 +10,17 @@ const generateToken = (userId, role) => {
   });
 };
 
-// Generate 6-digit OTP
-const generateOTP = () => {
-  return Math.floor(100000 + Math.random()  * 900000).toString();
-};
-
-// Register with OTP verification
+// Register a new account without email verification
 const register = async (req, res) => {
   try {
     const { name, email, phone_no, password, role = 'rider' } = req.body;
 
-    // Check if email already exists and is verified
-    const [existing] = await db.execute('SELECT user_id, email_verified FROM users WHERE email = ?', [email]);
+    const [existing] = await db.execute('SELECT user_id FROM users WHERE email = ?', [email]);
     if (existing.length) {
-      if (existing[0].email_verified) {
-        return res.status(409).json({ success: false, message: 'An account with this email already exists.' });
-      } else {
-        // Delete unverified account to allow re-registration
-        await db.execute('DELETE FROM users WHERE email = ? AND email_verified = 0', [email]);
-      }
+      return res.status(409).json({ success: false, message: 'An account with this email already exists.' });
     }
 
-    // Check phone number
-    const [existingPhone] = await db.execute('SELECT user_id FROM users WHERE phone_no = ? AND email_verified = 1', [phone_no]);
+    const [existingPhone] = await db.execute('SELECT user_id FROM users WHERE phone_no = ?', [phone_no]);
     if (existingPhone.length) {
       return res.status(409).json({ success: false, message: 'An account with this phone number already exists.' });
     }
@@ -40,28 +28,18 @@ const register = async (req, res) => {
     const salt = await bcrypt.genSalt(12);
     const password_hash = await bcrypt.hash(password, salt);
     const vehicle_ownership_status = role === 'vehicle_owner' ? 1 : 0;
-    
-    // Generate OTP
-    const otp = generateOTP();
-    const otpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
     const [result] = await db.execute(
-      `INSERT INTO users (name, email, phone_no, password_hash, role, vehicle_ownership_status, 
-       is_verified, email_otp, email_otp_expires, email_verified) 
-       VALUES (?,?,?,?,?,?,0,?,?,0)`,
-      [name, email, phone_no, password_hash, role, vehicle_ownership_status, otp, otpExpires]
+      `INSERT INTO users (name, email, phone_no, password_hash, role, vehicle_ownership_status, is_verified)
+       VALUES (?,?,?,?,?,?,1)`,
+      [name, email, phone_no, password_hash, role, vehicle_ownership_status]
     );
 
-    // Send OTP email
-    const tmpl = emailTemplates.emailVerificationOTP(name, otp);
-    await sendEmail({ to: email, ...tmpl });
-    
-    console.log(`[REGISTER] OTP sent to ${email}: ${otp} (expires in 10 min)`);
+    console.log(`[REGISTER] Account created for ${email}`);
 
     res.status(201).json({
       success: true,
-      message: 'Registration successful! Please verify your email with the OTP sent.',
-      requires_otp: true,
+      message: 'Registration successful! You can now log in.',
       data: {
         user_id: result.insertId,
         email: email,
@@ -74,129 +52,14 @@ const register = async (req, res) => {
   }
 };
 
-// Verify OTP
-const verifyOTP = async (req, res) => {
-  try {
-    const { email, otp } = req.body;
-    
-    if (!email || !otp) {
-      return res.status(422).json({ success: false, message: 'Email and OTP are required.' });
-    }
-    
-    // Find user with matching OTP that hasn't expired
-    const [rows] = await db.execute(
-      `SELECT user_id, name, email, phone_no, role, email_otp_expires 
-       FROM users 
-       WHERE email = ? AND email_otp = ? AND email_verified = 0 AND email_otp_expires > NOW()`,
-      [email, otp]
-    );
-    
-    if (!rows.length) {
-      return res.status(400).json({ success: false, message: 'Invalid or expired OTP. Please request a new one.' });
-    }
-    
-    const user = rows[0];
-    
-    // Mark email as verified
-    await db.execute(
-      `UPDATE users 
-       SET email_verified = 1, is_verified = 1, email_otp = NULL, email_otp_expires = NULL, otp_verified_at = NOW() 
-       WHERE user_id = ?`,
-      [user.user_id]
-    );
-    
-    // Send welcome email after verification
-    const welcomeTmpl = emailTemplates.welcomeVerified(user.name);
-    sendEmail({ to: email, ...welcomeTmpl }).catch(() => {});
-    
-    // Create notification
-    await db.execute(
-      `INSERT INTO notifications (user_id, title, message, type) VALUES (?,?,?,?)`,
-      [user.user_id, '🎉 Email Verified!', 'Your email has been verified. You can now book rides and use all features.', 'system']
-    );
-    
-    // Generate JWT token
-    const token = generateToken(user.user_id, user.role);
-    
-    res.json({
-      success: true,
-      message: 'Email verified successfully!',
-      data: {
-        token,
-        user: {
-          user_id: user.user_id,
-          name: user.name,
-          email: user.email,
-          phone_no: user.phone_no,
-          role: user.role,
-          rating: 0,
-          vehicle_ownership_status: user.role === 'vehicle_owner' ? 1 : 0
-        }
-      }
-    });
-    
-  } catch (err) {
-    console.error('OTP verification error:', err);
-    res.status(500).json({ success: false, message: 'Server error during verification.' });
-  }
-};
-
-// Resend OTP
-const resendOTP = async (req, res) => {
-  try {
-    const { email } = req.body;
-    
-    if (!email) {
-      return res.status(422).json({ success: false, message: 'Email is required.' });
-    }
-    
-    const [rows] = await db.execute(
-      `SELECT user_id, name, email_verified FROM users WHERE email = ?`,
-      [email]
-    );
-    
-    if (!rows.length) {
-      return res.status(404).json({ success: false, message: 'User not found.' });
-    }
-    
-    if (rows[0].email_verified) {
-      return res.status(400).json({ success: false, message: 'Email already verified. Please login.' });
-    }
-    
-    // Generate new OTP
-    const otp = generateOTP();
-    const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
-    
-    await db.execute(
-      `UPDATE users SET email_otp = ?, email_otp_expires = ? WHERE email = ?`,
-      [otp, otpExpires, email]
-    );
-    
-    // Send new OTP email
-    const tmpl = emailTemplates.emailVerificationOTP(rows[0].name, otp);
-    await sendEmail({ to: email, ...tmpl });
-    
-    console.log(`[RESEND OTP] New OTP sent to ${email}: ${otp}`);
-    
-    res.json({
-      success: true,
-      message: 'A new OTP has been sent to your email address.'
-    });
-    
-  } catch (err) {
-    console.error('Resend OTP error:', err);
-    res.status(500).json({ success: false, message: 'Server error.' });
-  }
-};
-
-// Check if email is verified (for login)
+// Login without email verification requirement
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
     const [rows] = await db.execute(
       `SELECT user_id, name, email, phone_no, password_hash, role, rating, 
-              vehicle_ownership_status, is_active, email_verified 
+              vehicle_ownership_status, is_active
        FROM users WHERE email = ?`,
       [email.toLowerCase().trim()]
     );
@@ -206,16 +69,6 @@ const login = async (req, res) => {
     }
 
     const user = rows[0];
-    
-    // Check if email is verified
-    if (!user.email_verified) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'Please verify your email address before logging in.',
-        requires_verification: true,
-        email: user.email
-      });
-    }
 
     if (!user.is_active) {
       return res.status(403).json({ success: false, message: 'Account has been deactivated. Contact admin.' });
@@ -254,7 +107,7 @@ const getMe = async (req, res) => {
   try {
     const [rows] = await db.execute(
       `SELECT user_id, name, email, phone_no, role, rating, vehicle_ownership_status, 
-              created_at, email_verified 
+              created_at
        FROM users WHERE user_id = ?`,
       [req.user.user_id]
     );
@@ -322,7 +175,7 @@ const forgotPassword = async (req, res) => {
     const { email } = req.body;
     if (!email) return res.status(422).json({ success: false, message: 'Email is required.' });
 
-    const [rows] = await db.execute('SELECT user_id, name FROM users WHERE email = ? AND email_verified = 1', [email]);
+    const [rows] = await db.execute('SELECT user_id, name FROM users WHERE email = ?', [email]);
     if (!rows.length) {
       return res.json({ success: true, message: 'If this email exists, a reset link has been sent.' });
     }
@@ -379,9 +232,7 @@ const resetPassword = async (req, res) => {
 };
 
 module.exports = { 
-  register, 
-  verifyOTP, 
-  resendOTP,
+  register,
   login, 
   getMe, 
   updateProfile, 

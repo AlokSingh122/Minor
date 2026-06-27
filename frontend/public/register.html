@@ -138,18 +138,10 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
   try {
     const res = await api.post('/auth/register', { name, phone_no: phone, email, password: pwd, role }, false);
     
-    // Store registration data for OTP verification
-    sessionStorage.setItem('pending_registration', JSON.stringify({
-      email: email,
-      name: name,
-      user_id: res.data.user_id
-    }));
+    toast.success(res.message || 'Registration successful! You can now log in.');
     
-    toast.success(res.message || 'Registration successful! Please verify your email.');
-    
-    // Redirect to OTP verification page
     setTimeout(() => {
-      window.location.href = `/verify-otp.html?email=${encodeURIComponent(email)}`;
+      window.location.href = '/login.html';
     }, 1000);
     
   } catch (err) {

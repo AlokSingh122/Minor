@@ -15,10 +15,8 @@ const broadcastController = require('../controllers/broadcastController');
 const { authenticate, authorize } = require('../middleware/auth');
 const v = require('../middleware/validators');
 
-// ── AUTH (with OTP) ──────────────────────────────────────────────────────────
+// ── AUTH ──────────────────────────────────────────────────────────────────
 router.post('/auth/register',         v.register, authCtrl.register);
-router.post('/auth/verify-otp',       authCtrl.verifyOTP);
-router.post('/auth/resend-otp',       authCtrl.resendOTP);
 router.post('/auth/login',            v.login,    authCtrl.login);
 router.get ('/auth/me',               authenticate, authCtrl.getMe);
 router.put ('/auth/profile',          authenticate, authCtrl.updateProfile);

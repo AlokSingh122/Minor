@@ -106,13 +106,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     }, 500);
   } catch (err) {
     console.error('Login error:', err);
-    
-    // Check if verification is required
-    if (err.requires_verification && err.email) {
-      errDiv.innerHTML = `❌ ${err.message} <a href="/verify-otp.html?email=${encodeURIComponent(err.email)}" style="color:var(--amber-400);text-decoration:underline;">Verify Now</a>`;
-    } else {
-      errDiv.textContent = err.message || 'Invalid credentials. Please try again.';
-    }
+    errDiv.textContent = err.message || 'Invalid credentials. Please try again.';
     errDiv.style.display = 'block';
     setLoading(btn, false);
   }
